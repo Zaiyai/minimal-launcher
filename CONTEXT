@@ -1,0 +1,74 @@
+# Minimal Launcher Context
+
+## Terms
+
+### App Entry
+
+A record representing one Android application installed on the device.
+An App Entry stores the app's package name, display name, icon, and
+Launch Count. App Entries are discovered from the device's package
+manager and cached in the Local Database.
+
+### Launch Count
+
+A running tally of how many times an App Entry has been opened through
+Minimal Launcher. Launch Count drives the default, frequency-based
+ordering of the Launcher List and increments each time a Gesture Session
+ends in a selection.
+
+### Launcher List
+
+The ordered, scrollable list of App Entries and App Folders shown on the
+right-hand side of the screen. Its order is derived from Launch Count,
+highest first. Long-press is the only gesture used to interact with the
+Launcher List; there is no separate pinning, hiding, or manual-reorder
+customization.
+
+### App Folder
+
+A user-created group of App Entries shown as a single item in the
+Launcher List. Opening a folder reveals its contained App Entries, each
+of which keeps its own independent Launch Count.
+
+### Widget
+
+An Android home-screen widget the user has placed on Minimal Launcher's
+home screen, backed by the widget's own host application. Minimal
+Launcher is responsible only for hosting and positioning widgets, not for
+their internal content.
+
+### Search Bar
+
+A search input, in the style of the Windows key search box, that filters
+App Entries and App Folders as the user types. If the query matches no
+installed app, selecting "Search Web" sends the query to the device's
+default browser as a web search instead of opening an app.
+
+### Icon Pack
+
+A theme applied to Minimal Launcher that replaces the default icon
+artwork for App Entries. An installed Icon Pack applies globally across
+the Launcher List until changed in Settings.
+
+### Gesture Session
+
+The interaction state that begins when the user long-presses anywhere on
+the Launcher List. While the Gesture Session is active, the user scrolls
+through App Entries by holding without lifting. The session ends either
+in a selection, when the user lifts while holding on an App Entry (which
+opens that app and increments its Launch Count), or in a cancellation,
+when the user lifts outside the Launcher List.
+
+### Settings
+
+The set of user-configurable Minimal Launcher preferences: icon size,
+sort mode, active Icon Pack, and default search behavior. Settings are
+stored in the Local Database and take effect immediately when changed.
+
+### Local Database
+
+The on-device SQLite store holding App Entries, Launch Counts, App
+Folders, Widget placements, and Settings. Minimal Launcher has no server
+component, no accounts, and no sync: all data lives on the device and is
+lost only if the app's local storage is cleared or the app is
+uninstalled.
