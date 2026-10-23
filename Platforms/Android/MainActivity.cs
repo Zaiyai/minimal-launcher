@@ -2,8 +2,10 @@
 using Android.Content;
 using Android.Content.PM;
 using Android.OS;
+using Android.Views;
+using AndroidX.Core.View;
 
-namespace YourAppNamespace;
+namespace MinimalLauncher;
 
 [Activity(
     Theme = "@style/Maui.SplashTheme",
@@ -16,6 +18,35 @@ namespace YourAppNamespace;
 [IntentFilter(
     new[] { Intent.ActionMain },
     Categories = new[] { Intent.CategoryHome, Intent.CategoryDefault })]
+
 public class MainActivity : MauiAppCompatActivity
 {
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        HideStatusBar();
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus)
+            HideStatusBar();
+    }
+
+    private void HideStatusBar()
+    {
+        if (Window is null)
+            return;
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(28) && Window.Attributes is not null)
+            Window.Attributes.LayoutInDisplayCutoutMode = LayoutInDisplayCutoutMode.ShortEdges;
+
+        var controller = WindowCompat.GetInsetsController(Window, Window.DecorView);
+        if (controller is null)
+            return;
+
+        controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
+        controller.Hide(WindowInsetsCompat.Type.StatusBars());
+    }
 }

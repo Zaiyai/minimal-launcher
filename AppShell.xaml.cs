@@ -1,4 +1,4 @@
-﻿namespace MauiTestApp;
+﻿namespace MinimalLauncher;
 
 public partial class AppShell : Shell
 {

@@ -1,24 +1,50 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="MauiTestApp.MainPage"
+             x:Class="MinimalLauncher.MainPage"
+             BackgroundColor="#000000"
              NavigationPage.HasNavigationBar="False"
              Shell.NavBarIsVisible="False">
 
-    <Grid RowDefinitions="*,Auto,Auto,*"
-          ColumnDefinitions="*">
+    <Grid RowDefinitions="Auto,*,Auto"
+          Padding="0,96,0,48">
 
-        <Label x:Name="ClockLabel"
-               Grid.Row="1"
-               Text="00:00"
-               HorizontalOptions="Center"
-               VerticalOptions="End" />
+        <VerticalStackLayout Grid.Row="0"
+                             Spacing="0"
+                             HorizontalOptions="Center">
 
-        <Label x:Name="DateLabel"
-               Grid.Row="2"
-               Text="Date"
-               HorizontalOptions="Center"
-               VerticalOptions="Start" />
+            <Label x:Name="ClockLabel"
+                   Text="00:00"
+                   FontFamily="RobotoThin"
+                   FontSize="72"
+                   TextColor="White"
+                   HorizontalOptions="Center"
+                   HorizontalTextAlignment="Center" />
+
+            <Label x:Name="DateLabel"
+                   Text="SUNDAY, OCTOBER 18"
+                   FontFamily="JetBrainsMonoRegular"
+                   FontSize="12"
+                   TextColor="White"
+                   TextTransform="Uppercase"
+                   HorizontalOptions="Center"
+                   HorizontalTextAlignment="Center" />
+
+        </VerticalStackLayout>
+
+        <Button x:Name="SetDefaultButton"
+                Grid.Row="2"
+                Text="SET AS DEFAULT LAUNCHER"
+                FontFamily="JetBrainsMonoRegular"
+                FontSize="12"
+                TextColor="White"
+                BackgroundColor="Transparent"
+                BorderColor="White"
+                BorderWidth="1"
+                CornerRadius="0"
+                Padding="24,12"
+                HorizontalOptions="Center"
+                Clicked="OnSetDefaultClicked" />
 
     </Grid>
 </ContentPage>
