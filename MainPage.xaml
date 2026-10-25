@@ -6,45 +6,89 @@
              NavigationPage.HasNavigationBar="False"
              Shell.NavBarIsVisible="False">
 
-    <Grid RowDefinitions="Auto,*,Auto"
-          Padding="0,96,0,48">
+    <Grid x:Name="Root">
 
-        <VerticalStackLayout Grid.Row="0"
-                             Spacing="0"
-                             HorizontalOptions="Center">
+        <!-- Clock, date and default-launcher button -->
+        <Grid x:Name="ClockPanel"
+              RowDefinitions="Auto,*,Auto"
+              Padding="0,84,0,48">
 
-            <Label x:Name="ClockLabel"
-                   Text="00:00"
-                   FontFamily="RobotoThin"
-                   FontSize="72"
-                   TextColor="White"
-                   HorizontalOptions="Center"
-                   HorizontalTextAlignment="Center" />
+            <VerticalStackLayout Grid.Row="0"
+                                 Spacing="10"
+                                 HorizontalOptions="Center">
 
-            <Label x:Name="DateLabel"
-                   Text="SUNDAY, OCTOBER 18"
-                   FontFamily="JetBrainsMonoRegular"
-                   FontSize="12"
-                   TextColor="White"
-                   TextTransform="Uppercase"
-                   HorizontalOptions="Center"
-                   HorizontalTextAlignment="Center" />
+                <Label x:Name="ClockLabel"
+                       Text="10:09"
+                       FontFamily="RobotoThin"
+                       FontSize="72"
+                       TextColor="White"
+                       HorizontalOptions="Center"
+                       HorizontalTextAlignment="Center" />
 
-        </VerticalStackLayout>
+                <Label x:Name="DateLabel"
+                       Text="SUNDAY, OCTOBER 18"
+                       FontFamily="JetBrainsMonoRegular"
+                       FontSize="12"
+                       CharacterSpacing="1.5"
+                       TextColor="White"
+                       TextTransform="Uppercase"
+                       HorizontalOptions="Center"
+                       HorizontalTextAlignment="Center">
+                    <Label.GestureRecognizers>
+                        <!-- Escape hatch: opens the system "Home app" settings -->
+                        <TapGestureRecognizer NumberOfTapsRequired="2"
+                                              Tapped="OnDateDoubleTapped" />
+                    </Label.GestureRecognizers>
+                </Label>
 
-        <Button x:Name="SetDefaultButton"
-                Grid.Row="2"
-                Text="SET AS DEFAULT LAUNCHER"
-                FontFamily="JetBrainsMonoRegular"
-                FontSize="12"
-                TextColor="White"
-                BackgroundColor="Transparent"
-                BorderColor="White"
-                BorderWidth="1"
-                CornerRadius="0"
-                Padding="24,12"
-                HorizontalOptions="Center"
-                Clicked="OnSetDefaultClicked" />
+            </VerticalStackLayout>
+
+            <Button x:Name="SetDefaultButton"
+                    Grid.Row="2"
+                    Text="SET AS DEFAULT LAUNCHER"
+                    FontFamily="JetBrainsMonoRegular"
+                    FontSize="12"
+                    TextColor="White"
+                    BackgroundColor="Transparent"
+                    BorderColor="White"
+                    BorderWidth="1"
+                    CornerRadius="0"
+                    Padding="24,12"
+                    HorizontalOptions="Center"
+                    Clicked="OnSetDefaultClicked" />
+        </Grid>
+
+        <!-- Carousel rows are added in code-behind. Hidden off the right edge until touched. -->
+        <AbsoluteLayout x:Name="Strip"
+                        WidthRequest="220"
+                        HorizontalOptions="End"
+                        Margin="0,0,32,0"
+                        Opacity="0"
+                        TranslationX="280"
+                        InputTransparent="True" />
+
+        <!-- Handle + touch zone (200dp tall = max Android allows for gesture exclusion).
+             Its vertical position is set in code so it sits on the 63% line. -->
+        <Grid x:Name="EdgeZone"
+              WidthRequest="64"
+              HeightRequest="200"
+              HorizontalOptions="End"
+              VerticalOptions="Start"
+              BackgroundColor="Transparent">
+
+            <BoxView x:Name="Handle"
+                     WidthRequest="3"
+                     HeightRequest="46"
+                     CornerRadius="2"
+                     Color="#8A8A8A"
+                     HorizontalOptions="End"
+                     VerticalOptions="Center"
+                     Margin="0,0,30,0" />
+
+            <Grid.GestureRecognizers>
+                <PanGestureRecognizer PanUpdated="OnEdgePanUpdated" />
+            </Grid.GestureRecognizers>
+        </Grid>
 
     </Grid>
 </ContentPage>
