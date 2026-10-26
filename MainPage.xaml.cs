@@ -203,12 +203,9 @@ public partial class MainPage : ContentPage
     private void OnWindowActivated(object? sender, EventArgs e)
     {
         RefreshDefaultButton();
-        _ = RefreshAppsAsync();   // picks up newly installed / removed apps
+        _ = RefreshAppsAsync();   
     }
 
-    // ------------------------------------------------------------------
-    // Clock
-    // ------------------------------------------------------------------
     private void UpdateDateTime()
     {
         var now = DateTime.Now;
@@ -243,13 +240,13 @@ public partial class MainPage : ContentPage
             var (signature, apps) = await Task.Run(() => QueryApps(previous));
 
             if (apps is null)
-                return; // nothing installed or removed since last time
+                return; 
 
             _appsSignature = signature;
             _apps = apps;
 
             foreach (var slot in _slots)
-                slot.Index = int.MinValue;     // force re-bind
+                slot.Index = int.MinValue;     
 
             _scroll = Math.Clamp(_scroll, 0, MaxScroll);
             _scrollTarget = Math.Clamp(_scrollTarget, 0, MaxScroll);
@@ -266,7 +263,7 @@ public partial class MainPage : ContentPage
         }
     }
 
-    // Runs on a background thread. Returns apps = null when the installed set is unchanged.
+    // Looks for the installed apps
     private static (string Signature, List<AppEntry>? Apps) QueryApps(string previousSignature)
     {
 #if ANDROID
@@ -285,6 +282,7 @@ public partial class MainPage : ContentPage
         if (signature == previousSignature)
             return (signature, null);
 
+        // Grabs the label, name, package name, and Icon
         var list = new List<AppEntry>();
         foreach (var info in results)
         {
@@ -297,7 +295,7 @@ public partial class MainPage : ContentPage
             var label = info.LoadLabel(pm)?.ToString() ?? activity.PackageName;
             list.Add(new AppEntry(label, activity.PackageName, activity.Name, IconToPng(info.LoadIcon(pm))));
         }
-
+        // Sorts the apps itself inside the carousel
         list.Sort((a, b) => string.Compare(a.Label, b.Label, StringComparison.CurrentCultureIgnoreCase));
         return (signature, list);
 #else
@@ -305,6 +303,7 @@ public partial class MainPage : ContentPage
 #endif
     }
 
+    // Converts the Icons to a png to be used in bind()
 #if ANDROID
     private static byte[]? IconToPng(Android.Graphics.Drawables.Drawable? drawable)
     {
@@ -338,7 +337,7 @@ public partial class MainPage : ContentPage
     {
         for (var s = 0; s < SlotCount; s++)
         {
-            // --- Tile with the real app icon ---
+            //The image
             var icon = new Image
             {
                 WidthRequest = TileSize,
@@ -346,6 +345,7 @@ public partial class MainPage : ContentPage
                 Aspect = Aspect.AspectFill
             };
 
+            // Border
             var tile = new Border
             {
                 WidthRequest = TileSize,
@@ -357,7 +357,7 @@ public partial class MainPage : ContentPage
                 Content = icon
             };
 
-            // --- App name (shown when not holding) ---
+            // App name
             var caption = new Label
             {
                 FontFamily = "JetBrainsMonoBold",
@@ -373,7 +373,7 @@ public partial class MainPage : ContentPage
                 Opacity = 0
             };
 
-            // --- Progress ring with a mini icon inside (shown while holding) ---
+            // Progress ring 
             var ring = new RingDrawable();
             var ringView = new GraphicsView
             {
@@ -449,6 +449,7 @@ public partial class MainPage : ContentPage
         }
     }
 
+    // Grabs from the _apps array, and replaces all the labels
     private void Bind(Slot slot, int index)
     {
         var app = _apps[index];
@@ -467,9 +468,6 @@ public partial class MainPage : ContentPage
             : ImageSource.FromStream(() => new MemoryStream(bytes));
     }
 
-    // ------------------------------------------------------------------
-    // Gesture handling
-    // ------------------------------------------------------------------
     private void OnEdgePanUpdated(object? sender, PanUpdatedEventArgs e)
     {
         switch (e.StatusType)
@@ -607,7 +605,6 @@ public partial class MainPage : ContentPage
         ApplyHoldVisual();
     }
 
-    // Shows the ring (and hides the name) on the active row while a hold is in progress.
     private void ApplyHoldVisual()
     {
         var holding = _holdProgress > 0;
@@ -671,7 +668,8 @@ public partial class MainPage : ContentPage
         Handle.Opacity = 1 - progress;
     }
 
-    // Positions the visible rows around the target line and applies the size/fade falloff.
+    // What determines how the Carousel works, basically there are only 9 physical slots, if you go through the 10th app, the end will disappear
+    // Basically FIFO, and the size of the app is determined by how far it is from the selected array slot
     private void LayoutCarousel()
     {
         if (Strip.Height <= 0)
@@ -820,6 +818,23 @@ public partial class MainPage : ContentPage
 #endif
     }
 
+    // ------------------------------------------------------------------
+    // Bottom corner buttons (placeholders)
+    // ------------------------------------------------------------------
+
+    // Bottom-left "+": future entry point for editing favorite apps.
+    private void OnAddAppClicked(object? sender, TappedEventArgs e)
+    {
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+        // _apps already holds every installed app (Label, PackageName, ClassName, IconPng)
+    }
+
+    // Bottom-right 4-grid: future entry point for the full app drawer.
+    private void OnAllAppsClicked(object? sender, TappedEventArgs e)
+    {
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+        // _apps is the sorted A-Z list of launchable apps; LaunchActive() launches
+    }
     private static void RequestDefaultLauncher()
     {
 #if ANDROID

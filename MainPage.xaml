@@ -7,11 +7,9 @@
              Shell.NavBarIsVisible="False">
 
     <Grid x:Name="Root">
-
-        <!-- Clock, date and default-launcher button -->
         <Grid x:Name="ClockPanel"
               RowDefinitions="Auto,*,Auto"
-              Padding="0,84,0,48">
+              Padding="0,84,0,96">
 
             <VerticalStackLayout Grid.Row="0"
                                  Spacing="10"
@@ -35,7 +33,6 @@
                        HorizontalOptions="Center"
                        HorizontalTextAlignment="Center">
                     <Label.GestureRecognizers>
-                        <!-- Escape hatch: opens the system "Home app" settings -->
                         <TapGestureRecognizer NumberOfTapsRequired="2"
                                               Tapped="OnDateDoubleTapped" />
                     </Label.GestureRecognizers>
@@ -58,7 +55,7 @@
                     Clicked="OnSetDefaultClicked" />
         </Grid>
 
-        <!-- Carousel rows are added in code-behind. Hidden off the right edge until touched. -->
+
         <AbsoluteLayout x:Name="Strip"
                         WidthRequest="220"
                         HorizontalOptions="End"
@@ -67,8 +64,74 @@
                         TranslationX="280"
                         InputTransparent="True" />
 
-        <!-- Handle + touch zone (200dp tall = max Android allows for gesture exclusion).
-             Its vertical position is set in code so it sits on the 63% line. -->
+
+        <Grid x:Name="AddButton"
+              WidthRequest="48"
+              HeightRequest="48"
+              HorizontalOptions="Start"
+              VerticalOptions="End"
+              Margin="40,0,0,24"
+              BackgroundColor="Transparent"
+              SemanticProperties.Description="Edit favorite apps">
+
+            <Border WidthRequest="22"
+                    HeightRequest="22"
+                    Padding="0"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 7"
+                    BackgroundColor="#8A8A8A"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    InputTransparent="True">
+                <Grid HorizontalOptions="Center" VerticalOptions="Center">
+                    <BoxView WidthRequest="10" HeightRequest="2" CornerRadius="1"
+                             Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
+                    <BoxView WidthRequest="2" HeightRequest="10" CornerRadius="1"
+                             Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Grid>
+            </Border>
+
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnAddAppClicked" />
+            </Grid.GestureRecognizers>
+        </Grid>
+
+        <Grid x:Name="AllAppsButton"
+              WidthRequest="48"
+              HeightRequest="48"
+              HorizontalOptions="End"
+              VerticalOptions="End"
+              Margin="0,0,40,24"
+              BackgroundColor="Transparent"
+              SemanticProperties.Description="All apps">
+
+            <Border WidthRequest="22"
+                    HeightRequest="22"
+                    Padding="0"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 7"
+                    BackgroundColor="#8A8A8A"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center"
+                    InputTransparent="True">
+                <Grid RowDefinitions="5,5"
+                      ColumnDefinitions="5,5"
+                      RowSpacing="2"
+                      ColumnSpacing="2"
+                      HorizontalOptions="Center"
+                      VerticalOptions="Center">
+                    <BoxView Grid.Row="0" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
+                    <BoxView Grid.Row="0" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
+                    <BoxView Grid.Row="1" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
+                    <BoxView Grid.Row="1" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
+                </Grid>
+            </Border>
+
+            <Grid.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnAllAppsClicked" />
+            </Grid.GestureRecognizers>
+        </Grid>
+
         <Grid x:Name="EdgeZone"
               WidthRequest="64"
               HeightRequest="200"
