@@ -1,157 +1,226 @@
 ﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="MinimalLauncher.MainPage"
-             BackgroundColor="#000000"
-             NavigationPage.HasNavigationBar="False"
-             Shell.NavBarIsVisible="False">
+            xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+            x:Class="MinimalLauncher.MainPage"
+            BackgroundColor="#000000"
+            NavigationPage.HasNavigationBar="False"
+            Shell.NavBarIsVisible="False">
 
-    <Grid x:Name="Root">
-        <Grid x:Name="ClockPanel"
-              RowDefinitions="Auto,*,Auto"
-              Padding="0,84,0,96">
+<Grid x:Name="Root">
+    <Grid x:Name="ClockPanel"
+            RowDefinitions="Auto,*,Auto"
+            Padding="0,84,0,96">
 
-            <VerticalStackLayout Grid.Row="0"
-                                 Spacing="10"
-                                 HorizontalOptions="Center">
+        <VerticalStackLayout Grid.Row="0"
+                                Spacing="10"
+                                HorizontalOptions="Center">
 
-                <Label x:Name="ClockLabel"
-                       Text="10:09"
-                       FontFamily="RobotoThin"
-                       FontSize="72"
-                       TextColor="White"
-                       HorizontalOptions="Center"
-                       HorizontalTextAlignment="Center" />
+            <Label x:Name="ClockLabel"
+                    Text="10:09"
+                    FontFamily="RobotoThin"
+                    FontSize="72"
+                    TextColor="White"
+                    HorizontalOptions="Center"
+                    HorizontalTextAlignment="Center" />
 
-                <Label x:Name="DateLabel"
-                       Text="SUNDAY, OCTOBER 18"
-                       FontFamily="JetBrainsMonoRegular"
-                       FontSize="12"
-                       CharacterSpacing="1.5"
-                       TextColor="White"
-                       TextTransform="Uppercase"
-                       HorizontalOptions="Center"
-                       HorizontalTextAlignment="Center">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer NumberOfTapsRequired="2"
-                                              Tapped="OnDateDoubleTapped" />
-                    </Label.GestureRecognizers>
-                </Label>
-
-            </VerticalStackLayout>
-
-            <Button x:Name="SetDefaultButton"
-                    Grid.Row="2"
-                    Text="SET AS DEFAULT LAUNCHER"
+            <Label x:Name="DateLabel"
+                    Text="SUNDAY, OCTOBER 18"
                     FontFamily="JetBrainsMonoRegular"
                     FontSize="12"
+                    CharacterSpacing="1.5"
                     TextColor="White"
-                    BackgroundColor="Transparent"
-                    BorderColor="White"
-                    BorderWidth="1"
-                    CornerRadius="0"
-                    Padding="24,12"
+                    TextTransform="Uppercase"
                     HorizontalOptions="Center"
-                    Clicked="OnSetDefaultClicked" />
-        </Grid>
+                    HorizontalTextAlignment="Center">
+                <Label.GestureRecognizers>
+                    <TapGestureRecognizer NumberOfTapsRequired="2"
+                                            Tapped="OnDateDoubleTapped" />
+                </Label.GestureRecognizers>
+            </Label>
 
+        </VerticalStackLayout>
 
-        <AbsoluteLayout x:Name="Strip"
-                        WidthRequest="220"
-                        HorizontalOptions="End"
-                        Margin="0,0,32,0"
-                        Opacity="0"
-                        TranslationX="280"
-                        InputTransparent="True" />
-
-
-        <Grid x:Name="AddButton"
-              WidthRequest="48"
-              HeightRequest="48"
-              HorizontalOptions="Start"
-              VerticalOptions="End"
-              Margin="40,0,0,24"
-              BackgroundColor="Transparent"
-              SemanticProperties.Description="Edit favorite apps">
-
-            <Border WidthRequest="22"
-                    HeightRequest="22"
-                    Padding="0"
-                    StrokeThickness="0"
-                    StrokeShape="RoundRectangle 7"
-                    BackgroundColor="#8A8A8A"
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center"
-                    InputTransparent="True">
-                <Grid HorizontalOptions="Center" VerticalOptions="Center">
-                    <BoxView WidthRequest="10" HeightRequest="2" CornerRadius="1"
-                             Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
-                    <BoxView WidthRequest="2" HeightRequest="10" CornerRadius="1"
-                             Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
-                </Grid>
-            </Border>
-
-            <Grid.GestureRecognizers>
-                <TapGestureRecognizer Tapped="OnAddAppClicked" />
-            </Grid.GestureRecognizers>
-        </Grid>
-
-        <Grid x:Name="AllAppsButton"
-              WidthRequest="48"
-              HeightRequest="48"
-              HorizontalOptions="End"
-              VerticalOptions="End"
-              Margin="0,0,40,24"
-              BackgroundColor="Transparent"
-              SemanticProperties.Description="All apps">
-
-            <Border WidthRequest="22"
-                    HeightRequest="22"
-                    Padding="0"
-                    StrokeThickness="0"
-                    StrokeShape="RoundRectangle 7"
-                    BackgroundColor="#8A8A8A"
-                    HorizontalOptions="Center"
-                    VerticalOptions="Center"
-                    InputTransparent="True">
-                <Grid RowDefinitions="5,5"
-                      ColumnDefinitions="5,5"
-                      RowSpacing="2"
-                      ColumnSpacing="2"
-                      HorizontalOptions="Center"
-                      VerticalOptions="Center">
-                    <BoxView Grid.Row="0" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
-                    <BoxView Grid.Row="0" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
-                    <BoxView Grid.Row="1" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
-                    <BoxView Grid.Row="1" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
-                </Grid>
-            </Border>
-
-            <Grid.GestureRecognizers>
-                <TapGestureRecognizer Tapped="OnAllAppsClicked" />
-            </Grid.GestureRecognizers>
-        </Grid>
-
-        <Grid x:Name="EdgeZone"
-              WidthRequest="64"
-              HeightRequest="200"
-              HorizontalOptions="End"
-              VerticalOptions="Start"
-              BackgroundColor="Transparent">
-
-            <BoxView x:Name="Handle"
-                     WidthRequest="3"
-                     HeightRequest="46"
-                     CornerRadius="2"
-                     Color="#8A8A8A"
-                     HorizontalOptions="End"
-                     VerticalOptions="Center"
-                     Margin="0,0,30,0" />
-
-            <Grid.GestureRecognizers>
-                <PanGestureRecognizer PanUpdated="OnEdgePanUpdated" />
-            </Grid.GestureRecognizers>
-        </Grid>
-
+        <Button x:Name="SetDefaultButton"
+                Grid.Row="2"
+                Text="SET AS DEFAULT LAUNCHER"
+                FontFamily="JetBrainsMonoRegular"
+                FontSize="12"
+                TextColor="White"
+                BackgroundColor="Transparent"
+                BorderColor="White"
+                BorderWidth="1"
+                CornerRadius="0"
+                Padding="24,12"
+                HorizontalOptions="Center"
+                Clicked="OnSetDefaultClicked" />
     </Grid>
+
+
+    <AbsoluteLayout x:Name="Strip"
+                    WidthRequest="220"
+                    HorizontalOptions="End"
+                    Margin="0,0,32,0"
+                    Opacity="0"
+                    TranslationX="280"
+                    InputTransparent="True" />
+
+
+    <Grid x:Name="AddButton"
+            WidthRequest="48"
+            HeightRequest="48"
+            HorizontalOptions="Start"
+            VerticalOptions="End"
+            Margin="40,0,0,24"
+            BackgroundColor="Transparent"
+            SemanticProperties.Description="Edit favorite apps">
+
+        <Border WidthRequest="22"
+                HeightRequest="22"
+                Padding="0"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 7"
+                BackgroundColor="#8A8A8A"
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                InputTransparent="True">
+            <Grid HorizontalOptions="Center" VerticalOptions="Center">
+                <BoxView WidthRequest="10" HeightRequest="2" CornerRadius="1"
+                            Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
+                <BoxView WidthRequest="2" HeightRequest="10" CornerRadius="1"
+                            Color="#1A1A1A" HorizontalOptions="Center" VerticalOptions="Center" />
+            </Grid>
+        </Border>
+
+        <Grid.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnAddAppClicked" />
+        </Grid.GestureRecognizers>
+    </Grid>
+
+    <Grid x:Name="AllAppsButton"
+            WidthRequest="48"
+            HeightRequest="48"
+            HorizontalOptions="End"
+            VerticalOptions="End"
+            Margin="0,0,40,24"
+            BackgroundColor="Transparent"
+            SemanticProperties.Description="All apps">
+
+        <Border WidthRequest="22"
+                HeightRequest="22"
+                Padding="0"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 7"
+                BackgroundColor="#8A8A8A"
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                InputTransparent="True">
+            <Grid RowDefinitions="5,5"
+                    ColumnDefinitions="5,5"
+                    RowSpacing="2"
+                    ColumnSpacing="2"
+                    HorizontalOptions="Center"
+                    VerticalOptions="Center">
+                <BoxView Grid.Row="0" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
+                <BoxView Grid.Row="0" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
+                <BoxView Grid.Row="1" Grid.Column="0" CornerRadius="1.5" Color="#1A1A1A" />
+                <BoxView Grid.Row="1" Grid.Column="1" CornerRadius="1.5" Color="#1A1A1A" />
+            </Grid>
+        </Border>
+
+        <Grid.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnAllAppsClicked" />
+        </Grid.GestureRecognizers>
+    </Grid>
+
+    <Grid x:Name="EdgeZone"
+            WidthRequest="64"
+            HeightRequest="200"
+            HorizontalOptions="End"
+            VerticalOptions="Start"
+            BackgroundColor="Transparent">
+
+        <BoxView x:Name="Handle"
+                    WidthRequest="3"
+                    HeightRequest="46"
+                    CornerRadius="2"
+                    Color="#8A8A8A"
+                    HorizontalOptions="End"
+                    VerticalOptions="Center"
+                    Margin="0,0,30,0" />
+
+        <Grid.GestureRecognizers>
+            <PanGestureRecognizer PanUpdated="OnEdgePanUpdated" />
+        </Grid.GestureRecognizers>
+    </Grid>
+<Grid x:Name="DrawerPanel" IsVisible="False" BackgroundColor="#111113" Padding="0,56,0,0">
+<ScrollView x:Name="DrawerScroll">
+    <VerticalStackLayout x:Name="DrawerList" Padding="24,8,24,110" />
+</ScrollView>
+
+<Border VerticalOptions="End" Margin="20,0,20,24" HeightRequest="56"
+        BackgroundColor="#1C1C1E" StrokeThickness="0"
+        StrokeShape="RoundRectangle 28">
+    <Grid ColumnDefinitions="*,Auto" Padding="0,0,8,0">
+        <Entry x:Name="SearchEntry"
+                Placeholder="Search apps"
+                PlaceholderColor="#6C6C70"
+                TextColor="White"
+                FontFamily="JetBrainsMonoRegular"
+                FontSize="16"
+                BackgroundColor="Transparent"
+                Margin="16,0,0,0"
+                VerticalOptions="Center"
+                TextChanged="OnSearchChanged" />
+        <Border Grid.Column="1" WidthRequest="40" HeightRequest="40"
+                BackgroundColor="#2C2C2E" StrokeThickness="0"
+                StrokeShape="RoundRectangle 20">
+            <Label Text="✕" TextColor="White" FontSize="14"
+                    HorizontalOptions="Center" VerticalOptions="Center" />
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnSearchClear" />
+            </Border.GestureRecognizers>
+        </Border>
+    </Grid>
+</Border>
+</Grid>
+
+<!-- Favorites editor -->
+<Grid x:Name="EditorHost" IsVisible="False" RowDefinitions="28*,72*">
+<Border x:Name="EditorSheet" Grid.Row="1" BackgroundColor="#111113"
+        StrokeThickness="0" StrokeShape="RoundRectangle 28,28,0,0"
+        Padding="20,10,20,0">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+        <BoxView WidthRequest="44" HeightRequest="4" CornerRadius="2"
+                    Color="#3A3A3C" HorizontalOptions="Center" />
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,18,0,12">
+            <VerticalStackLayout Spacing="4">
+                <Label Text="YOUR LIST" FontFamily="JetBrainsMonoBold"
+                        FontSize="16" CharacterSpacing="1" TextColor="White" />
+                <Label x:Name="CountLabel" FontFamily="JetBrainsMonoRegular"
+                        FontSize="13" TextColor="#8A8A8A" />
+            </VerticalStackLayout>
+            <Button Grid.Column="1" Text="Done"
+                    FontFamily="JetBrainsMonoRegular" FontSize="14"
+                    TextColor="White" BackgroundColor="#2C2C2E"
+                    CornerRadius="20" HeightRequest="40" Padding="22,0"
+                    VerticalOptions="Start" Clicked="OnEditorDone" />
+        </Grid>
+
+        <ScrollView Grid.Row="2" Orientation="Horizontal"
+                    HorizontalScrollBarVisibility="Never" HeightRequest="84">
+            <HorizontalStackLayout x:Name="FavRow" Spacing="8" />
+        </ScrollView>
+
+        <Label Grid.Row="3" Text="MORE APPS" Margin="0,16,0,4"
+                FontFamily="JetBrainsMonoRegular" FontSize="13"
+                CharacterSpacing="1.5" TextColor="#6C6C70" />
+
+        <ScrollView Grid.Row="4">
+            <VerticalStackLayout x:Name="MoreList" Padding="0,0,0,40" />
+        </ScrollView>
+    </Grid>
+</Border>
+</Grid>
+</Grid>
 </ContentPage>

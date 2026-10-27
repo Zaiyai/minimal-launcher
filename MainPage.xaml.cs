@@ -115,7 +115,7 @@ public partial class MainPage : ContentPage
     }
 
     private readonly Slot[] _slots = new Slot[SlotCount];
-    private List<AppEntry> _apps = new();
+    private List<AppEntry> _apps = new();   // carousel source = favorites only (see MainPage.Drawer.cs)
     private string _appsSignature = string.Empty;
     private bool _loadingApps;
 
@@ -140,6 +140,7 @@ public partial class MainPage : ContentPage
     {
         InitializeComponent();
         BuildSlots();
+        LoadFavorites();
         UpdateDateTime();
 
         Root.SizeChanged += (_, _) =>
@@ -243,15 +244,7 @@ public partial class MainPage : ContentPage
                 return; 
 
             _appsSignature = signature;
-            _apps = apps;
-
-            foreach (var slot in _slots)
-                slot.Index = int.MinValue;     
-
-            _scroll = Math.Clamp(_scroll, 0, MaxScroll);
-            _scrollTarget = Math.Clamp(_scrollTarget, 0, MaxScroll);
-            _lastScroll = Math.Clamp(_lastScroll, 0, MaxScroll);
-            LayoutCarousel();
+            OnAppsLoaded(apps);   // stores the full list, then rebuilds _apps from the favorites
         }
         catch
         {
@@ -768,20 +761,7 @@ public partial class MainPage : ContentPage
             return;
 
         var app = _apps[Math.Clamp(_activeIndex, 0, _apps.Count - 1)];
-
-        try
-        {
-            var intent = new Intent(Intent.ActionMain);
-            intent.AddCategory(Intent.CategoryLauncher);
-            intent.SetComponent(new ComponentName(app.PackageName, app.ClassName));
-            intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ResetTaskIfNeeded);
-
-            (Platform.CurrentActivity ?? (Context)Android.App.Application.Context).StartActivity(intent);
-        }
-        catch
-        {
-            // App was uninstalled or can't be started
-        }
+        LaunchApp(app);   // defined in MainPage.Drawer.cs
 #endif
     }
 
@@ -819,22 +799,23 @@ public partial class MainPage : ContentPage
     }
 
     // ------------------------------------------------------------------
-    // Bottom corner buttons (placeholders)
+    // Bottom corner buttons
     // ------------------------------------------------------------------
 
-    // Bottom-left "+": future entry point for editing favorite apps.
+    // Bottom-left "+": favorites editor.
     private void OnAddAppClicked(object? sender, TappedEventArgs e)
     {
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
-        // _apps already holds every installed app (Label, PackageName, ClassName, IconPng)
+        OpenEditor();
     }
 
-    // Bottom-right 4-grid: future entry point for the full app drawer.
+    // Bottom-right 4-grid: full app drawer.
     private void OnAllAppsClicked(object? sender, TappedEventArgs e)
     {
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
-        // _apps is the sorted A-Z list of launchable apps; LaunchActive() launches
+        OpenDrawer();
     }
+
     private static void RequestDefaultLauncher()
     {
 #if ANDROID
@@ -867,6 +848,10 @@ public partial class MainPage : ContentPage
 #endif
     }
 
-    // A launcher has no "exit"; keep the user on the home screen.
-    protected override bool OnBackButtonPressed() => true;
+    // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.
+    protected override bool OnBackButtonPressed()
+    {
+        CloseOverlays();
+        return true;
+    }
 }
