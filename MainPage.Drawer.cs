@@ -14,6 +14,7 @@ public partial class MainPage
     private List<string> _favoriteKeys = new();        // ordered "package/class" keys; _apps is built from this
     private Catalog? _drawerCatalog, _editorCatalog;
     private bool _firstRunChecked;
+    private readonly Dictionary<string, View> _favTiles = new();   // tiles currently in "YOUR LIST"
 
     // Built once per app list; filtering only toggles IsVisible.
     private sealed class Catalog
@@ -54,7 +55,9 @@ public partial class MainPage
         _allApps = apps;
         _drawerCatalog = null;
         _editorCatalog = null;
+        _favTiles.Clear();
         ApplyFavorites();
+
 
         if (!_firstRunChecked)
         {
@@ -62,6 +65,8 @@ public partial class MainPage
             if (!Preferences.Default.ContainsKey(FavoritesKey))
                 OpenEditor();
         }
+
+        Dispatcher.Dispatch(() => { EnsureDrawerCatalog(); EnsureEditorCatalog(); });
     }
 
     // _apps (carousel source) = favorites only; empty when none selected.
@@ -207,11 +212,10 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void OpenDrawer()
     {
-        _drawerCatalog ??= BuildCatalog(DrawerList, app => { LaunchApp(app); CloseOverlays(); }, inlineLetter: true);
+        EnsureDrawerCatalog().Filter(_ => true);
         SearchEntry.Text = string.Empty;
-        _drawerCatalog.Filter(_ => true);
         _ = DrawerScroll.ScrollToAsync(0, 0, false);
-        DrawerPanel.IsVisible = true;
+        _ = OpenSheet(DrawerPanel, DrawerSheet, DrawerScrim);
     }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs e)
@@ -235,11 +239,9 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void OpenEditor()
     {
-        _editorCatalog ??= BuildCatalog(MoreList, AddFavorite, inlineLetter: false);
-        RefreshEditor();
-        EditorHost.IsVisible = true;
-        EditorSheet.TranslationY = Root.Height;
-        _ = EditorSheet.TranslateToAsync(0, 0, 200, Easing.CubicOut);
+        EnsureEditorCatalog();
+        RebuildFavRow();
+        _ = OpenSheet(EditorHost, EditorSheet, EditorScrim);
     }
 
     private void AddFavorite(AppEntry app)
@@ -250,33 +252,75 @@ public partial class MainPage
 
         _favoriteKeys.Add(key);
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
-        RefreshEditor();
+
+        var tile = MakeFavTile(app);
+        _favTiles[key] = tile;
+        FavRow.Add(tile);
+
+        if (!LauncherSettings.ReduceMotion)
+        {
+            tile.Opacity = 0;
+            tile.Scale = 0.7;
+            _ = Task.WhenAll(tile.FadeToAsync(1, 160), tile.ScaleToAsync(1, 160, Easing.CubicOut));
+        }
+
+        ScrollFavToEnd(tile);
+        UpdateEditorState();
     }
 
     private void RemoveFavorite(AppEntry app)
     {
-        _favoriteKeys.Remove(Key(app));
-        RefreshEditor();
+        var key = Key(app);
+        _favoriteKeys.Remove(key);
+        if (_favTiles.Remove(key, out var tile))
+            FavRow.Children.Remove(tile);
+
+        UpdateEditorState();
     }
 
-    private void RefreshEditor()
+    // Full build, only when the editor opens.
+    private void RebuildFavRow()
     {
         FavRow.Children.Clear();
+        _favTiles.Clear();
+
         foreach (var key in _favoriteKeys)
         {
             var app = _allApps.FirstOrDefault(a => Key(a) == key);
-            if (app is not null)
-                FavRow.Add(MakeFavTile(app));
-        }
+            if (app is null)
+                continue;
 
+            var tile = MakeFavTile(app);
+            _favTiles[key] = tile;
+            FavRow.Add(tile);
+        }
+        UpdateEditorState();
+    }
+
+    private void UpdateEditorState()
+    {
         CountLabel.Text = $"{FavRow.Children.Count} in your list";
 
         var set = _favoriteKeys.ToHashSet();
         _editorCatalog?.Filter(a => !set.Contains(Key(a)));
     }
 
+    private async void ScrollFavToEnd(View tile)
+    {
+        try
+        {
+            await Task.Delay(40);   // let the new tile get measured
+            await FavScroll.ScrollToAsync(tile, ScrollToPosition.End, !LauncherSettings.ReduceMotion);
+        }
+        catch { }
+    }
+
+    // Drop `from` onto `to`: it takes that tile's position.
+
     private View MakeFavTile(AppEntry app)
     {
+        var key = Key(app);
+
         var tile = MakeIconTile(app, 56);
         tile.HorizontalOptions = LayoutOptions.Start;
         tile.VerticalOptions = LayoutOptions.End;
@@ -303,32 +347,34 @@ public partial class MainPage
         };
         minus.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => RemoveFavorite(app)) });
 
-        var cell = new Grid { WidthRequest = 68, HeightRequest = 72 };
+        var cell = new Grid { WidthRequest = 68, HeightRequest = 72, StyleId = key };
         cell.Add(tile);
         cell.Add(minus);
+
         return cell;
     }
-
     private void OnEditorDone(object? sender, EventArgs e) => CommitEditor();
 
     private void CommitEditor()
     {
         SaveFavorites();
         ApplyFavorites();
-        EditorHost.IsVisible = false;
-    }
+        _ = CloseSheet(EditorHost, EditorSheet, EditorScrim);
 
+        if (!Preferences.Default.Get("IntroSeen", false))
+            ShowIntro();
+    }
     private bool CloseOverlays()
     {
-        if (EditorHost.IsVisible)
+        if (IntroHost.IsVisible)
         {
-            CommitEditor();
+            EndIntro();
             return true;
         }
         if (DrawerPanel.IsVisible)
         {
             SearchEntry.Unfocus();
-            DrawerPanel.IsVisible = false;
+            _ = CloseSheet(DrawerPanel, DrawerSheet, DrawerScrim);
             return true;
         }
         return false;
@@ -355,4 +401,266 @@ public partial class MainPage
         }
 #endif
     }
+    private IDispatcherTimer? _kbTimer;
+
+    private void OnSearchFocused(object? sender, FocusEventArgs e)
+    {
+        if (_kbTimer is null)
+        {
+            _kbTimer = Dispatcher.CreateTimer();
+            _kbTimer.Interval = TimeSpan.FromMilliseconds(80);
+            _kbTimer.Tick += (_, _) =>
+            {
+                var overlap = KeyboardOverlap();
+                SearchPill.TranslationY = overlap > 0 ? -(overlap + 12) : 0;
+            };
+        }
+        _kbTimer.Start();
+    }
+
+    private void OnSearchUnfocused(object? sender, FocusEventArgs e)
+    {
+        _kbTimer?.Stop();
+        SearchPill.TranslationY = 0;
+    }
+
+    // Calculates how much the software keyboard overlaps the bottom search bar
+    private double KeyboardOverlap()
+    {
+#if ANDROID
+        if (SearchPill.Handler?.PlatformView is not Android.Views.View bar)
+            return 0;
+        var decor = Platform.CurrentActivity?.Window?.DecorView;
+        if (decor is null)
+            return 0;
+        var frame = new Android.Graphics.Rect();
+        decor.GetWindowVisibleDisplayFrame(frame);
+        var loc = new int[2];
+        bar.GetLocationOnScreen(loc);
+        var restingBottom = loc[1] + bar.Height - bar.TranslationY;   // position without our own shift
+        var density = bar.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
+        return Math.Max(0, restingBottom - frame.Bottom) / density;
+#else
+            return 0;
+#endif
+    }
+    private Catalog EnsureDrawerCatalog() => _drawerCatalog ??=
+    BuildCatalog(DrawerList, app => { LaunchApp(app); CloseOverlays(); }, inlineLetter: true);
+
+    private Catalog EnsureEditorCatalog() => _editorCatalog ??=
+        BuildCatalog(MoreList, AddFavorite, inlineLetter: false);
+
+    private const double FavPitch = 76;   // 68 cell + 8 spacing
+
+    private void CommitReorder(int from, int to)
+    {
+        var cell = FavRow.Children[from];
+        FavRow.Children.RemoveAt(from);
+        FavRow.Children.Insert(to, cell);
+
+        var stale = _favoriteKeys.Where(k => !_favTiles.ContainsKey(k)).ToList();   // uninstalled apps stay at the end
+        _favoriteKeys = FavRow.Children.OfType<View>().Select(v => v.StyleId).Concat(stale).ToList();
+        SaveFavorites();
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+    }
+
+#if ANDROID
+    private Android.Views.View? _favHost;
+    private Android.Views.GestureDetector? _favDetector;
+    private Android.Widget.HorizontalScrollView? _favScrollView;
+    private IDispatcherTimer? _favTimer;
+    private int _pickIdx = -1, _favTarget, _favScrollStart;
+    private bool _favDragging;
+    private float _favDownRawX, _favRawX;
+
+    private sealed class FavLongPress : Android.Views.GestureDetector.SimpleOnGestureListener
+    {
+        private readonly Action _onLongPress;
+        public FavLongPress(Action onLongPress) => _onLongPress = onLongPress;
+        public override void OnLongPress(Android.Views.MotionEvent? e) => _onLongPress();
+    }
+
+    private void HookFavReorder()
+    {
+        if (FavRow.Handler?.PlatformView is not Android.Views.View host || host == _favHost)
+            return;
+
+        if (_favHost is not null)
+            _favHost.Touch -= OnFavTouch;
+
+        _favHost = host;
+        _favScrollView = FavScroll.Handler?.PlatformView as Android.Widget.HorizontalScrollView;
+        _favDetector = new Android.Views.GestureDetector(host.Context!, new FavLongPress(BeginFavDrag));
+        host.Touch += OnFavTouch;
+    }
+
+    private float Density => _favHost?.Resources?.DisplayMetrics?.Density ?? 1f;
+
+    private int TileIndexAt(float x)
+    {
+        for (var i = 0; i < FavRow.Children.Count; i++)
+            if (FavRow.Children[i].Handler?.PlatformView is Android.Views.View v && x >= v.Left && x <= v.Right)
+                return i;
+        return -1;
+    }
+
+    private void OnFavTouch(object? sender, Android.Views.View.TouchEventArgs e)
+    {
+        var ev = e.Event;
+        if (ev is null)
+        {
+            e.Handled = false;
+            return;
+        }
+
+        _favDetector?.OnTouchEvent(ev);
+
+        switch (ev.ActionMasked)
+        {
+            case Android.Views.MotionEventActions.Down:
+                _pickIdx = TileIndexAt(ev.GetX());
+                _favDownRawX = _favRawX = ev.RawX;
+                e.Handled = _pickIdx >= 0;
+                break;
+
+            case Android.Views.MotionEventActions.Move:
+                _favRawX = ev.RawX;
+                UpdateFavDrag();
+                e.Handled = _favDragging || _pickIdx >= 0;
+                break;
+
+            case Android.Views.MotionEventActions.Up:
+            case Android.Views.MotionEventActions.Cancel:
+                if (_favDragging)
+                    EndFavDrag();
+                _pickIdx = -1;
+                e.Handled = true;
+                break;
+
+            default:
+                e.Handled = _favDragging;
+                break;
+        }
+    }
+
+    // Long-press fired: pick the tile up.
+    private void BeginFavDrag()
+    {
+        if (_pickIdx < 0 || _pickIdx >= FavRow.Children.Count || _favHost is null)
+            return;
+
+        _favDragging = true;
+        _favTarget = _pickIdx;
+        _favScrollStart = _favScrollView?.ScrollX ?? 0;
+        _favHost.Parent?.RequestDisallowInterceptTouchEvent(true);   // stop the row from scrolling under the finger
+
+        var cell = (View)FavRow.Children[_pickIdx];
+        if (cell.Handler?.PlatformView is Android.Views.View pv)
+            pv.TranslationZ = 20f * Density;                         // draw above neighbors
+        cell.Scale = 1.12;
+        cell.Opacity = 0.9;
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.LongPress); } catch { }
+
+        if (_favTimer is null)
+        {
+            _favTimer = Dispatcher.CreateTimer();
+            _favTimer.Interval = TimeSpan.FromMilliseconds(16);
+            _favTimer.Tick += (_, _) => UpdateFavDrag();   // keeps auto-scroll going while the finger is still
+        }
+        _favTimer.Start();
+    }
+
+    private void UpdateFavDrag()
+    {
+        if (!_favDragging || _pickIdx < 0 || _pickIdx >= FavRow.Children.Count)
+            return;
+
+        var density = Density;
+
+        // Auto-scroll near the visible edges.
+        if (_favScrollView is { } sv)
+        {
+            var loc = new int[2];
+            sv.GetLocationOnScreen(loc);
+            var edge = 56 * density;
+            var rel = _favRawX - loc[0];
+            var step = (int)(8 * density);
+            if (rel < edge)
+                sv.ScrollBy(-step, 0);
+            else if (rel > sv.Width - edge)
+                sv.ScrollBy(step, 0);
+        }
+
+        // Tile follows the finger (screen movement + how far the row has scrolled).
+        var scrolled = (_favScrollView?.ScrollX ?? 0) - _favScrollStart;
+        var tx = ((_favRawX - _favDownRawX) + scrolled) / density;
+        var cell = (View)FavRow.Children[_pickIdx];
+        cell.TranslationX = tx;
+
+        var target = Math.Clamp(_pickIdx + (int)Math.Round(tx / FavPitch), 0, FavRow.Children.Count - 1);
+        if (target == _favTarget)
+            return;
+
+        _favTarget = target;
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+
+        // Slide the others aside.
+        for (var j = 0; j < FavRow.Children.Count; j++)
+        {
+            if (j == _pickIdx)
+                continue;
+
+            var offset = _pickIdx < target && j > _pickIdx && j <= target ? -FavPitch
+                       : target < _pickIdx && j >= target && j < _pickIdx ? FavPitch
+                       : 0;
+
+            var other = (View)FavRow.Children[j];
+            other.CancelAnimations();
+            if (LauncherSettings.ReduceMotion)
+                other.TranslationX = offset;
+            else
+                _ = other.TranslateToAsync(offset, 0, 120, Easing.CubicOut);
+        }
+    }
+
+    private async void EndFavDrag()
+    {
+        _favDragging = false;
+        _favTimer?.Stop();
+        _favHost?.Parent?.RequestDisallowInterceptTouchEvent(false);
+
+        var from = _pickIdx;
+        var to = _favTarget;
+        _pickIdx = -1;
+
+        try
+        {
+            var cell = (View)FavRow.Children[from];
+            cell.CancelAnimations();
+
+            if (!LauncherSettings.ReduceMotion)
+                await Task.WhenAll(
+                    cell.TranslateToAsync((to - from) * FavPitch, 0, 120, Easing.CubicOut),
+                    cell.ScaleToAsync(1, 120),
+                    cell.FadeToAsync(1, 120));
+
+            // Commit in one pass: reset visuals and reorder together, so nothing flashes.
+            foreach (var c in FavRow.Children.OfType<View>())
+            {
+                c.CancelAnimations();
+                c.TranslationX = 0;
+            }
+            cell.Scale = 1;
+            cell.Opacity = 1;
+            if (cell.Handler?.PlatformView is Android.Views.View pv)
+                pv.TranslationZ = 0;
+
+            if (to != from)
+                CommitReorder(from, to);
+        }
+        catch { }
+    }
+#else
+private void HookFavReorder() { }
+#endif
 }

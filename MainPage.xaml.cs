@@ -13,7 +13,7 @@ public partial class MainPage : ContentPage
 {
 
     // ---- Hold-to-launch ring ----
-    
+
     private const double HoldStartDelaySeconds = 0.5;  // finger must be still this long before the ring starts
     private const double HoldMoveTolerance = 8;        // dp of finger jitter allowed while "holding"
     private static readonly bool LaunchOnRelease = false; // true = lifting the finger on target launches immediately
@@ -202,7 +202,7 @@ public partial class MainPage : ContentPage
     private void OnWindowActivated(object? sender, EventArgs e)
     {
         RefreshDefaultButton();
-        _ = RefreshAppsAsync();   
+        _ = RefreshAppsAsync();
     }
 
     private void UpdateDateTime()
@@ -239,7 +239,7 @@ public partial class MainPage : ContentPage
             var (signature, apps) = await Task.Run(() => QueryApps(previous));
 
             if (apps is null)
-                return; 
+                return;
 
             _appsSignature = signature;
             OnAppsLoaded(apps);   // stores the full list, then rebuilds _apps from the favorites
@@ -469,6 +469,8 @@ public partial class MainPage : ContentPage
 
                 this.AbortAnimation("collapse");
                 _gestureActive = true;
+                if (LauncherSettings.FollowThumb)
+                    _thumbY = Math.Clamp(TouchDownY(), 120, Math.Max(120, Strip.Height - 140));
                 _fingerX = _fingerY = 0;
                 _anchorX = _anchorY = 0;
                 _scrollBase = _scrollTarget = _scroll = Math.Clamp(_lastScroll, 0, MaxScroll); // resume where you left off
@@ -484,7 +486,7 @@ public partial class MainPage : ContentPage
                 if (!_gestureActive) return;
 
                 // Left drag = open the column.
-                SetReveal(Math.Clamp(-e.TotalX / RevealDistance, 0, 1));
+                SetReveal(Math.Clamp(-e.TotalX * Side / RevealDistance, 0, 1));
 
                 _fingerX = e.TotalX;
                 _fingerY = e.TotalY;
@@ -617,6 +619,7 @@ public partial class MainPage : ContentPage
 
     private void EndGesture(bool allowLaunch)
     {
+        ApplyGestureExclusion();
         _frameTimer?.Stop();
 
         if (!_gestureActive)
@@ -660,7 +663,7 @@ public partial class MainPage : ContentPage
     private void SetReveal(double progress)
     {
         _reveal = progress;
-        Strip.TranslationX = (1 - progress) * HiddenOffset;
+        Strip.TranslationX = Side * (1 - progress) * HiddenOffset;
         Strip.Opacity = progress;
         Handle.Opacity = 1 - progress;
     }
@@ -679,8 +682,10 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        var centerY = Strip.Height * CenterFraction;
+        var centerY = CenterY;
         var center = (int)Math.Round(_scroll / Pitch);
+
+
 
         for (var i = center - HalfWindow; i <= center + HalfWindow; i++)
         {
@@ -711,10 +716,10 @@ public partial class MainPage : ContentPage
 
             var scale = Math.Max(0.6, 1 - 0.15 * d);         // 100% / 85% / 70%
             slot.Tile.Scale = scale;
-            slot.Tile.TranslationX = (1 - scale) * TileSize / 2 + 0.9 * d * d; // keep right edges aligned + slight arc
             var baseOpacity = d <= 1 ? 1 - 0.35 * d : d <= 2 ? 0.65 - 0.25 * (d - 1) : 0.4;
             slot.Tile.Opacity = baseOpacity * Math.Clamp(VisibleHalf + 1 - d, 0, 1);
             slot.CaptionOpacity = Math.Clamp(1 - d * 2, 0, 1); // name only near the target
+            slot.Tile.TranslationX = Side * ((1 - scale) * TileSize / 2 + 0.9 * d * d);
         }
 
         var active = Math.Clamp(center, 0, _apps.Count - 1);
@@ -722,7 +727,7 @@ public partial class MainPage : ContentPage
         {
             _activeIndex = active;
             RestartHold();
-            Tick(); 
+            Tick();
         }
 
         ApplyHoldVisual();
@@ -734,7 +739,18 @@ public partial class MainPage : ContentPage
         if (Root.Height <= 0)
             return;
 
-        EdgeZone.Margin = new Thickness(0, Root.Height * CenterFraction - EdgeZone.HeightRequest / 2, 0, 0);
+        if (LauncherSettings.FollowThumb)
+        {
+            // Full-height zone, kept clear of the corner buttons.
+            EdgeZone.VerticalOptions = LayoutOptions.Fill;
+            EdgeZone.HeightRequest = -1;
+            EdgeZone.Margin = new Thickness(0, 100, 0, 90 + NavInset);
+            return;
+        }
+
+        EdgeZone.VerticalOptions = LayoutOptions.Start;
+        EdgeZone.HeightRequest = 200;
+        EdgeZone.Margin = new Thickness(0, Root.Height * CenterFraction - 100, 0, 0);
     }
 
     // Stops Android's edge-back gesture from stealing the swipe in this zone.
@@ -744,12 +760,23 @@ public partial class MainPage : ContentPage
         if (!OperatingSystem.IsAndroidVersionAtLeast(29))
             return;
 
-        if (EdgeZone.Handler?.PlatformView is Android.Views.View view && view.Width > 0)
+        if (EdgeZone.Handler?.PlatformView is Android.Views.View view && view.Width > 0 && view.Height > 0)
         {
-            view.SystemGestureExclusionRects = new List<Android.Graphics.Rect>
+            var density = view.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
+            var max = (int)(200 * density);
+            int top = 0, bottom = view.Height;
+
+            if (bottom > max)
             {
-                new(0, 0, view.Width, view.Height)
-            };
+                var c = (int)((CenterY - EdgeZone.Y) * density);
+                top = Math.Clamp(c - max / 2, 0, view.Height - max);
+                bottom = top + max;
+            }
+
+            view.SystemGestureExclusionRects = new List<Android.Graphics.Rect>
+        {
+            new(0, top, view.Width, bottom)
+        };
         }
 #endif
     }

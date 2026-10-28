@@ -10,8 +10,8 @@ internal static class LauncherSettings
         ["roll_speed"] = 1.0,
         ["friction"] = 0.5,
         ["nav_mode"] = 1,            // 0 = 3-button, 1 = gestures, 2 = wide
-        ["placement"] = 0,           // 0 = fixed, 1 = follow thumb
-        ["left_handed"] = false,
+        ["ColumnPlacement"] = "Follow thumb",           // 0 = fixed, 1 = follow thumb
+        ["LeftHandedMode"] = false,
         ["loading_seconds"] = 3.0,
         ["keep_open_seconds"] = 6.0,
         ["reverse_roll"] = false,
@@ -19,7 +19,7 @@ internal static class LauncherSettings
         ["theme"] = 0,
         ["accent"] = 0,
         ["show_date"] = true,
-        ["reduce_motion"] = false,
+        ["ReduceMotion"] = false,
     };
 
     private static T Get<T>(string key) => Preferences.Default.Get(key, (T)Defaults[key]);
@@ -37,8 +37,11 @@ internal static class LauncherSettings
     public static double RollSpeed { get => Get<double>("roll_speed"); set => Set("roll_speed", value); }
     public static double Friction { get => Get<double>("friction"); set => Set("friction", value); }
     public static int NavMode { get => Get<int>("nav_mode"); set => Set("nav_mode", value); }
-    public static int Placement { get => Get<int>("placement"); set => Set("placement", value); }
-    public static bool LeftHanded { get => Get<bool>("left_handed"); set => Set("left_handed", value); }
+    public static string ColumnPlacement { get => Get<string>("ColumnPlacement"); set => Set("ColumnPlacement", value); }
+    public static bool FollowThumb => ColumnPlacement == "Follow thumb";
+
+    public static bool LeftHandedMode { get => Get<bool>("LeftHandedMode"); set => Set("LeftHandedMode", value); }
+
     public static double LoadingSeconds { get => Get<double>("loading_seconds"); set => Set("loading_seconds", value); }
     public static double KeepOpenSeconds { get => Get<double>("keep_open_seconds"); set => Set("keep_open_seconds", value); }
     public static bool ReverseRoll { get => Get<bool>("reverse_roll"); set => Set("reverse_roll", value); }
@@ -46,5 +49,5 @@ internal static class LauncherSettings
     public static int Theme { get => Get<int>("theme"); set => Set("theme", value); }
     public static int Accent { get => Get<int>("accent"); set => Set("accent", value); }
     public static bool ShowDate { get => Get<bool>("show_date"); set => Set("show_date", value); }
-    public static bool ReduceMotion { get => Get<bool>("reduce_motion"); set => Set("reduce_motion", value); }
+    public static bool ReduceMotion { get => Get<bool>("ReduceMotion"); set => Set("ReduceMotion", value); }
 }

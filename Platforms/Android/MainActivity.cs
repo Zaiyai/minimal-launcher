@@ -49,4 +49,13 @@ public class MainActivity : MauiAppCompatActivity
         controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
         controller.Hide(WindowInsetsCompat.Type.StatusBars());
     }
+
+    public static float LastDownRawY;
+
+    public override bool DispatchTouchEvent(MotionEvent? e)
+    {
+        if (e?.ActionMasked == MotionEventActions.Down)
+            LastDownRawY = e.RawY;
+        return base.DispatchTouchEvent(e);
+    }
 }

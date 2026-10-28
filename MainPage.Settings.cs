@@ -49,8 +49,10 @@ public partial class MainPage
 
         DateLabel.IsVisible = LauncherSettings.ShowDate;
 
-        EdgeZone.WidthRequest = LauncherSettings.NavMode switch { 0 => 48, 2 => 96, _ => 64 };
-        PositionEdgeZone();
+        if (_verticalRow is not null)
+            _verticalRow.IsVisible = !LauncherSettings.FollowThumb;   // only in Fixed
+
+        ApplySideAndEdge();
         ApplyGestureExclusion();
         LayoutCarousel();
     }
@@ -72,15 +74,7 @@ public partial class MainPage
     {
         SyncSettingsUi();
         _ = SettingsScroll.ScrollToAsync(0, 0, false);
-        SettingsHost.IsVisible = true;
-
-        if (LauncherSettings.ReduceMotion)
-        {
-            SettingsSheet.TranslationY = 0;
-            return;
-        }
-        SettingsSheet.TranslationY = Root.Height;
-        _ = SettingsSheet.TranslateToAsync(0, 0, 200, Easing.CubicOut);
+        _ = OpenSheet(SettingsHost, SettingsSheet, SettingsScrim);
     }
 
     private bool CloseSettings()
@@ -88,7 +82,7 @@ public partial class MainPage
         if (!SettingsHost.IsVisible)
             return false;
 
-        SettingsHost.IsVisible = false;
+        _ = CloseSheet(SettingsHost, SettingsSheet, SettingsScrim);
         return true;
     }
 
@@ -97,7 +91,8 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void InitSettings()
     {
-        Section("COLUMN",
+        GearView.Drawable = new GearDrawable();
+        var column = Section("COLUMN",
             LabeledRow("Visible apps", Segmented(new[] { "3", "5", "7" },
                 () => (LauncherSettings.VisibleApps - 3) / 2,
                 i => LauncherSettings.VisibleApps = 3 + 2 * i)),
@@ -111,12 +106,15 @@ public partial class MainPage
                 () => LauncherSettings.Friction, v => LauncherSettings.Friction = v,
                 v => $"{v * 100:0}%", "Glides on", "Stops quickly"));
 
+        _verticalRow = column[1];
+
         Section("REACH & EDGE",
             LabeledRow("System navigation", Segmented(new[] { "3-button", "Gestures", "Wide" },
                 () => LauncherSettings.NavMode, i => LauncherSettings.NavMode = i)),
             LabeledRow("Column placement", Segmented(new[] { "Fixed", "Follow thumb" },
-                () => LauncherSettings.Placement, i => LauncherSettings.Placement = i)),
-            ToggleRow("Left-handed mode", () => LauncherSettings.LeftHanded, v => LauncherSettings.LeftHanded = v),
+                        () => LauncherSettings.FollowThumb ? 1 : 0,
+                        i => LauncherSettings.ColumnPlacement = i == 1 ? "Follow thumb" : "Fixed")),
+            ToggleRow("Left-handed mode", () => LauncherSettings.LeftHandedMode, v => LauncherSettings.LeftHandedMode = v),
             ActionButton("Calibrate reach…", (_, _) => Tick()));   // TODO: calibration flow
 
         Section("LAUNCHING",
@@ -140,7 +138,7 @@ public partial class MainPage
             ToggleRow("Reduce motion", () => LauncherSettings.ReduceMotion, v => LauncherSettings.ReduceMotion = v));
 
         Section("HELP",
-            ActionButton("Replay intro hint", (_, _) => Tick()),   // TODO: no intro hint exists yet
+            ActionButton("Replay intro hint", (_, _) => ShowIntro()),
             ActionButton("Reset to defaults", (_, _) =>
             {
                 LauncherSettings.Reset();
@@ -156,7 +154,7 @@ public partial class MainPage
     // ------------------------------------------------------------------
     // Builders
     // ------------------------------------------------------------------
-    private void Section(string title, params View[] rows)
+    private View[] Section(string title, params View[] rows)
     {
         SettingsList.Add(new Label
         {
@@ -169,11 +167,15 @@ public partial class MainPage
         });
 
         var stack = new VerticalStackLayout();
+        var wrappers = new View[rows.Length];
         for (var i = 0; i < rows.Length; i++)
         {
+            var wrapper = new VerticalStackLayout();
             if (i > 0)
-                stack.Add(new BoxView { HeightRequest = 1, Color = Color.FromArgb("#2C2C2E"), Margin = new Thickness(0, 14) });
-            stack.Add(rows[i]);
+                wrapper.Add(new BoxView { HeightRequest = 1, Color = Color.FromArgb("#2C2C2E"), Margin = new Thickness(0, 14) });
+            wrapper.Add(rows[i]);
+            stack.Add(wrapper);
+            wrappers[i] = wrapper;
         }
 
         SettingsList.Add(new Border
@@ -184,8 +186,8 @@ public partial class MainPage
             Padding = 16,
             Content = stack
         });
+        return wrappers;
     }
-
     private static Label CreateTitle(string text) => new()
     {
         Text = text,
@@ -237,8 +239,11 @@ public partial class MainPage
             if (dots is not null)
                 content.Add(new BoxView
                 {
-                    WidthRequest = 10, HeightRequest = 10, CornerRadius = 5,
-                    Color = dots[i], VerticalOptions = LayoutOptions.Center
+                    WidthRequest = 10,
+                    HeightRequest = 10,
+                    CornerRadius = 5,
+                    Color = dots[i],
+                    VerticalOptions = LayoutOptions.Center
                 });
             content.Add(text);
 
@@ -373,4 +378,257 @@ public partial class MainPage
         button.Clicked += onClick;
         return button;
     }
-}   
+
+    private sealed class GearDrawable : IDrawable
+    {
+        public void Draw(ICanvas canvas, RectF rect)
+        {
+            var cx = rect.Center.X;
+            var cy = rect.Center.Y;
+            var r = Math.Min(rect.Width, rect.Height) / 2f;
+
+            canvas.StrokeColor = Color.FromArgb("#8A8A8A");
+            canvas.StrokeLineCap = LineCap.Round;
+
+            canvas.StrokeSize = r * 0.28f;
+            for (var i = 0; i < 8; i++)
+            {
+                var a = i * MathF.PI / 4f;
+                canvas.DrawLine(
+                    cx + r * 0.6f * MathF.Cos(a), cy + r * 0.6f * MathF.Sin(a),
+                    cx + r * 0.82f * MathF.Cos(a), cy + r * 0.82f * MathF.Sin(a));
+            }
+
+            canvas.StrokeSize = r * 0.24f;
+            canvas.DrawCircle(cx, cy, r * 0.5f);
+        }
+    }
+    private double _panVel, _panLastY;
+    private long _panLastMs;
+
+    private void PanSheet(View sheet, View scrim, PanUpdatedEventArgs e, Action close)
+    {
+        switch (e.StatusType)
+        {
+            case GestureStatus.Started:
+                _panVel = 0;
+                _panLastY = 0;
+                _panLastMs = Environment.TickCount64;
+                break;
+
+            case GestureStatus.Running:
+                var y = Math.Max(0, e.TotalY);
+                sheet.TranslationY = y;
+                scrim.Opacity = 1 - Math.Clamp(y / (Root.Height * 0.5), 0, 1);
+
+                var now = Environment.TickCount64;
+                if (now > _panLastMs)
+                    _panVel = (y - _panLastY) / (now - _panLastMs);   // dp per ms
+                _panLastY = y;
+                _panLastMs = now;
+                break;
+
+            case GestureStatus.Completed:
+                if (sheet.TranslationY > 120 || (_panVel > 0.8 && sheet.TranslationY > 10))
+                    close();
+                else
+                    SnapSheet(sheet, scrim);
+                break;
+
+            case GestureStatus.Canceled:
+                SnapSheet(sheet, scrim);
+                break;
+        }
+    }
+
+    private void OnEditorPan(object? sender, PanUpdatedEventArgs e) =>
+        PanSheet(EditorSheet, EditorScrim, e, () => CommitEditor());
+
+    private void OnSettingsPan(object? sender, PanUpdatedEventArgs e) =>
+    PanSheet(SettingsSheet, SettingsScrim, e, () => CloseSettings());
+
+    private void OnDrawerPan(object? sender, PanUpdatedEventArgs e) =>
+        PanSheet(DrawerSheet, DrawerScrim, e, () => CloseOverlays());
+
+    private View? _verticalRow;
+    private double _thumbY = double.NaN;
+    private int _introStep = -1;
+
+    private double Side => LauncherSettings.LeftHandedMode ? -1 : 1;   // +1 = right edge
+    private double NavInset => LauncherSettings.NavMode == 0 ? 32 : 0;  // 3-button bar
+    private double CenterY => LauncherSettings.FollowThumb && !double.IsNaN(_thumbY)
+        ? _thumbY
+        : Strip.Height * CenterFraction;
+
+    // Slides a sheet up, or snaps it when Reduce motion is on.
+    private const uint SheetMs = 240;
+    private readonly Dictionary<View, int> _sheetGen = new();
+
+    private async Task OpenSheet(View host, View sheet, View scrim)
+    {
+        _sheetGen[host] = _sheetGen.GetValueOrDefault(host) + 1;
+        sheet.CancelAnimations();
+        scrim.CancelAnimations();
+        host.IsVisible = true;
+
+        if (LauncherSettings.ReduceMotion)
+        {
+            sheet.TranslationY = 0;
+            scrim.Opacity = 1;
+            return;
+        }
+
+        sheet.TranslationY = Root.Height;
+        scrim.Opacity = 0;
+        await Task.WhenAll(
+            sheet.TranslateToAsync(0, 0, SheetMs, Easing.CubicOut),
+            scrim.FadeToAsync(1, SheetMs));
+    }
+
+    private async Task CloseSheet(View host, View sheet, View scrim)
+    {
+        var gen = _sheetGen[host] = _sheetGen.GetValueOrDefault(host) + 1;
+        sheet.CancelAnimations();
+        scrim.CancelAnimations();
+
+        if (!LauncherSettings.ReduceMotion)
+            await Task.WhenAll(
+                sheet.TranslateToAsync(0, Root.Height, SheetMs, Easing.CubicIn),
+                scrim.FadeToAsync(0, SheetMs));
+
+        if (_sheetGen[host] == gen)      // not reopened meanwhile
+            host.IsVisible = false;
+    }
+
+    private void OnSettingsScrimTapped(object? sender, TappedEventArgs e) => CloseSettings();
+    private void OnEditorScrimTapped(object? sender, TappedEventArgs e) => CommitEditor();
+    private void OnDrawerScrimTapped(object? sender, TappedEventArgs e) => CloseOverlays();
+
+    private void SnapSheet(View sheet, View scrim)
+    {
+        if (LauncherSettings.ReduceMotion)
+        {
+            sheet.TranslationY = 0;
+            scrim.Opacity = 1;
+            return;
+        }
+        _ = sheet.TranslateToAsync(0, 0, 150, Easing.CubicOut);
+        _ = scrim.FadeToAsync(1, 150);
+    }
+
+    // Left-handed mirroring, navigation insets, edge width, handle visibility.
+    private void ApplySideAndEdge()
+    {
+        var left = LauncherSettings.LeftHandedMode;
+        var inset = NavInset;
+
+        Strip.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+        Strip.Margin = left ? new Thickness(32, 0, 0, 0) : new Thickness(0, 0, 32, 0);
+
+        EdgeZone.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+        EdgeZone.WidthRequest = LauncherSettings.NavMode == 2 ? 120 : 64;
+
+        Handle.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+        Handle.Margin = left ? new Thickness(30, 0, 0, 0) : new Thickness(0, 0, 30, 0);
+        Handle.IsVisible = !LauncherSettings.FollowThumb;
+
+        AddButton.HorizontalOptions = left ? LayoutOptions.End : LayoutOptions.Start;
+        AddButton.Margin = left ? new Thickness(0, 0, 40, 24 + inset) : new Thickness(40, 0, 0, 24 + inset);
+        AllAppsButton.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+        AllAppsButton.Margin = left ? new Thickness(40, 0, 0, 24 + inset) : new Thickness(0, 0, 40, 24 + inset);
+
+        ClockPanel.Padding = new Thickness(0, 84, 0, 96 + inset);
+
+        foreach (var slot in _slots)
+        {
+            Grid.SetColumn(slot.Tile, left ? 0 : 1);
+            Grid.SetColumn(slot.Caption, left ? 1 : 0);
+            Grid.SetColumn(slot.RingHost, left ? 1 : 0);
+            slot.Caption.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+            slot.Caption.HorizontalTextAlignment = left ? TextAlignment.Start : TextAlignment.End;
+            slot.RingHost.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
+            AbsoluteLayout.SetLayoutBounds(slot.Row,
+                new Rect(left ? 0 : 1, 0, AbsoluteLayout.AutoSize, AbsoluteLayout.AutoSize));
+        }
+
+        PositionEdgeZone();
+    }
+
+    // Touch-down Y in Root dp (Follow thumb).
+    private double TouchDownY()
+    {
+#if ANDROID
+        if (Root.Handler?.PlatformView is Android.Views.View v)
+        {
+            var loc = new int[2];
+            v.GetLocationOnScreen(loc);
+            var density = v.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
+            return (MainActivity.LastDownRawY - loc[1]) / density;
+        }
+#endif
+        return Root.Height * CenterFraction;
+    }
+
+    // ---- Intro hint ----
+    private (View Target, string Title, string Body)[] IntroSteps => new[]
+    {
+    ((View)AllAppsButton, "ALL APPS", "Everything installed, A to Z, with search."),
+    (AddButton, "ADD APPS", "Pick which apps live in your list."),
+    (SettingsButton, "SETTINGS", "Tune the column, reach and launching.")
+};
+
+    private void ShowIntro()
+    {
+        CloseSettings();
+        _introStep = 0;
+        ShowIntroStep();
+
+        IntroHost.Opacity = LauncherSettings.ReduceMotion ? 1 : 0;
+        IntroHost.IsVisible = true;
+        if (!LauncherSettings.ReduceMotion)
+            _ = IntroHost.FadeToAsync(1, 180);
+    }
+
+    private void ShowIntroStep()
+    {
+        var steps = IntroSteps;
+        if (_introStep >= steps.Length)
+        {
+            EndIntro();
+            return;
+        }
+
+        var (target, title, body) = steps[_introStep];
+        var m = target.Margin;
+        var top = target.VerticalOptions.Alignment == LayoutAlignment.Start;
+
+        IntroRing.HorizontalOptions = target.HorizontalOptions;
+        IntroRing.VerticalOptions = target.VerticalOptions;
+        IntroRing.Margin = m;
+
+        IntroBubble.HorizontalOptions = target.HorizontalOptions;
+        IntroBubble.VerticalOptions = top ? LayoutOptions.Start : LayoutOptions.End;
+        IntroBubble.Margin = new Thickness(
+            m.Left > 0 ? 24 : 0,
+            top ? m.Top + 62 : 0,
+            m.Right > 0 ? 24 : 0,
+            top ? 0 : m.Bottom + 62);
+
+        IntroTitle.Text = title;
+        IntroBody.Text = body;
+        IntroHint.Text = _introStep == steps.Length - 1 ? "TAP TO FINISH" : "TAP TO CONTINUE";
+    }
+
+    private void OnIntroTapped(object? sender, TappedEventArgs e)
+    {
+        _introStep++;
+        ShowIntroStep();
+    }
+
+    private void EndIntro()
+    {
+        _introStep = -1;
+        IntroHost.IsVisible = false;
+        Preferences.Default.Set("IntroSeen", true);
+    }
+}
