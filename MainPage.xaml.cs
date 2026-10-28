@@ -13,15 +13,12 @@ public partial class MainPage : ContentPage
 {
 
     // ---- Hold-to-launch ring ----
-    private const double HoldToLaunchSeconds = 3.0;    // how long the ring takes to fill
+    
     private const double HoldStartDelaySeconds = 0.5;  // finger must be still this long before the ring starts
     private const double HoldMoveTolerance = 8;        // dp of finger jitter allowed while "holding"
     private static readonly bool LaunchOnRelease = false; // true = lifting the finger on target launches immediately
 
     // ---- Scrolling feel ----
-    private const double ScrollDirection = 1;          // 1 or -1. Flip the sign if the list moves against your finger
-    private const double ScrollSensitivity = 0.6;      // list movement per dp of finger movement (lower = slower)
-    private const double ScrollSmoothingSeconds = 0.14;// easing time constant (higher = heavier / more dampened)
     private const double SnapIdleSeconds = 0.12;       // finger still this long -> list snaps to the nearest app
     private const double FineZone = 140;               // finger travel (dp) that maps directly to list movement
     private const double AutoScrollGain = 2.5;         // beyond the fine zone: list speed = overshoot * gain (dp/s)
@@ -31,7 +28,6 @@ public partial class MainPage : ContentPage
     private const double TileSize = 44;                // active tile size
     private const double MiniIconSize = 24;            // icon inside the progress ring
     private const double Pitch = 52;                   // distance between tile centers
-    private const double CenterFraction = 0.63;        // target line, as a fraction of screen height
     private const double RevealDistance = 80;          // finger travel (dp) to fully open
     private const double CommitThreshold = 0.6;        // how open it must be to hold / launch
     private const double HiddenOffset = 280;           // off-screen translation of the strip
@@ -76,6 +72,7 @@ public partial class MainPage : ContentPage
     private sealed class RingDrawable : IDrawable
     {
         public float Progress { get; set; }
+        public Color Accent { get; set; } = Colors.White;
 
         public void Draw(ICanvas canvas, RectF rect)
         {
@@ -108,7 +105,7 @@ public partial class MainPage : ContentPage
                     break;
             }
 
-            canvas.StrokeColor = Colors.White;
+            canvas.StrokeColor = Accent;
             canvas.StrokeLineCap = LineCap.Round;
             canvas.DrawPath(path);
         }
@@ -141,6 +138,7 @@ public partial class MainPage : ContentPage
         InitializeComponent();
         BuildSlots();
         LoadFavorites();
+        InitSettings();
         UpdateDateTime();
 
         Root.SizeChanged += (_, _) =>
@@ -649,6 +647,12 @@ public partial class MainPage : ContentPage
 
     private void Collapse()
     {
+        if (LauncherSettings.ReduceMotion)
+        {
+            SetReveal(0);
+            return;
+        }
+
         new Animation(v => SetReveal(v), _reveal, 0, Easing.CubicIn)
             .Commit(this, "collapse", 16, 180);
     }
@@ -696,7 +700,7 @@ public partial class MainPage : ContentPage
             var dist = i * Pitch - _scroll;
             var d = Math.Abs(dist) / Pitch;                  // 0 = on target, 1 = neighbor, 2 = far
 
-            if (d >= 3)
+            if (d >= VisibleHalf + 1)
             {
                 slot.Row.IsVisible = false;
                 continue;
@@ -708,9 +712,8 @@ public partial class MainPage : ContentPage
             var scale = Math.Max(0.6, 1 - 0.15 * d);         // 100% / 85% / 70%
             slot.Tile.Scale = scale;
             slot.Tile.TranslationX = (1 - scale) * TileSize / 2 + 0.9 * d * d; // keep right edges aligned + slight arc
-            slot.Tile.Opacity = d <= 1 ? 1 - 0.35 * d
-                              : d <= 2 ? 0.65 - 0.25 * (d - 1)
-                              : Math.Max(0, 0.4 - 0.4 * (d - 2));
+            var baseOpacity = d <= 1 ? 1 - 0.35 * d : d <= 2 ? 0.65 - 0.25 * (d - 1) : 0.4;
+            slot.Tile.Opacity = baseOpacity * Math.Clamp(VisibleHalf + 1 - d, 0, 1);
             slot.CaptionOpacity = Math.Clamp(1 - d * 2, 0, 1); // name only near the target
         }
 
@@ -719,7 +722,7 @@ public partial class MainPage : ContentPage
         {
             _activeIndex = active;
             RestartHold();
-            try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+            Tick(); 
         }
 
         ApplyHoldVisual();
@@ -851,7 +854,8 @@ public partial class MainPage : ContentPage
     // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.
     protected override bool OnBackButtonPressed()
     {
-        CloseOverlays();
+        if (!CloseSettings())
+            CloseOverlays();
         return true;
     }
 }
