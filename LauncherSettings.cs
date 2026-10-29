@@ -21,15 +21,30 @@ internal static class LauncherSettings
         ["show_date"] = true,
         ["ReduceMotion"] = false,
     };
+    private static readonly Dictionary<string, object> Cache = new();
 
-    private static T Get<T>(string key) => Preferences.Default.Get(key, (T)Defaults[key]);
-    private static void Set<T>(string key, T value) => Preferences.Default.Set(key, value);
+    private static T Get<T>(string key)
+    {
+        if (Cache.TryGetValue(key, out var cached))
+            return (T)cached;
+
+        var value = Preferences.Default.Get(key, (T)Defaults[key]);
+        Cache[key] = value!;
+        return value;
+    }
+
+    private static void Set<T>(string key, T value)
+    {
+        Cache[key] = value!;
+        Preferences.Default.Set(key, value);
+    }
 
     // Removes only settings keys (the favorites list is left alone).
     public static void Reset()
     {
         foreach (var key in Defaults.Keys)
             Preferences.Default.Remove(key);
+        Cache.Clear();
     }
 
     public static int VisibleApps { get => Get<int>("visible_apps"); set => Set("visible_apps", value); }

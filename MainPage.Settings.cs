@@ -39,6 +39,7 @@ public partial class MainPage
     private void ApplySettings()
     {
         BackgroundColor = ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
+        ApplyWindowBackground();
 
         var accent = Accent;
         foreach (var slot in _slots)
@@ -112,10 +113,9 @@ public partial class MainPage
             LabeledRow("System navigation", Segmented(new[] { "3-button", "Gestures", "Wide" },
                 () => LauncherSettings.NavMode, i => LauncherSettings.NavMode = i)),
             LabeledRow("Column placement", Segmented(new[] { "Fixed", "Follow thumb" },
-                        () => LauncherSettings.FollowThumb ? 1 : 0,
-                        i => LauncherSettings.ColumnPlacement = i == 1 ? "Follow thumb" : "Fixed")),
-            ToggleRow("Left-handed mode", () => LauncherSettings.LeftHandedMode, v => LauncherSettings.LeftHandedMode = v),
-            ActionButton("Calibrate reach…", (_, _) => Tick()));   // TODO: calibration flow
+                () => LauncherSettings.FollowThumb ? 1 : 0,
+                i => LauncherSettings.ColumnPlacement = i == 1 ? "Follow thumb" : "Fixed")),
+            ToggleRow("Left-handed mode", () => LauncherSettings.LeftHandedMode, v => LauncherSettings.LeftHandedMode = v));
 
         Section("LAUNCHING",
             SliderRow("Loading time", 0.8, 3.0,
@@ -455,7 +455,59 @@ public partial class MainPage
     private int _introStep = -1;
 
     private double Side => LauncherSettings.LeftHandedMode ? -1 : 1;   // +1 = right edge
-    private double NavInset => LauncherSettings.NavMode == 0 ? 32 : 0;  // 3-button bar
+    private (double Top, double Bottom) _sysInset;
+    private bool _insetsKnown;
+    private double NavInset => _insetsKnown ? _sysInset.Bottom : (LauncherSettings.NavMode == 0 ? 32 : 0);
+
+    // How far the system bars / cutout actually cover the page. Zero when the window already sits clear of them.
+    private bool MeasureInsets()
+    {
+#if ANDROID
+        if (Root.Handler?.PlatformView is not Android.Views.View root ||
+            Platform.CurrentActivity?.Window?.DecorView is not { } decor)
+            return false;
+
+        var all = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(decor);
+        var bars = all?.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.SystemBars() |
+                                  AndroidX.Core.View.WindowInsetsCompat.Type.DisplayCutout());
+        if (bars is null || root.Height <= 0)
+            return false;
+
+        var loc = new int[2];
+        root.GetLocationInWindow(loc);
+        var density = root.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
+
+        var top = Math.Max(0, bars.Top - loc[1]) / density;
+        var bottom = Math.Max(0, loc[1] + root.Height - (decor.Height - bars.Bottom)) / density;
+
+        if (_insetsKnown && Math.Abs(top - _sysInset.Top) < 0.5 && Math.Abs(bottom - _sysInset.Bottom) < 0.5)
+            return false;
+
+        _sysInset = (top, bottom);
+        _insetsKnown = true;
+        return true;
+#else
+    return false;
+#endif
+    }
+
+    private void RemeasureInsets()
+    {
+        if (!MeasureInsets())
+            return;
+
+        ApplySideAndEdge();
+        ApplyGestureExclusion();
+    }
+
+    private void OnActivityFocus() =>
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(200), RemeasureInsets);   // after the bars finish hiding
+
+    private void OnActivityHome() => Dispatcher.Dispatch(() =>
+    {
+        CloseSettings();
+        CloseOverlays();
+    });
     private double CenterY => LauncherSettings.FollowThumb && !double.IsNaN(_thumbY)
         ? _thumbY
         : Strip.Height * CenterFraction;
@@ -470,6 +522,7 @@ public partial class MainPage
         sheet.CancelAnimations();
         scrim.CancelAnimations();
         host.IsVisible = true;
+        ApplyWindowBackground();
 
         if (LauncherSettings.ReduceMotion)
         {
@@ -498,6 +551,7 @@ public partial class MainPage
 
         if (_sheetGen[host] == gen)      // not reopened meanwhile
             host.IsVisible = false;
+        ApplyWindowBackground();
     }
 
     private void OnSettingsScrimTapped(object? sender, TappedEventArgs e) => CloseSettings();
@@ -537,7 +591,8 @@ public partial class MainPage
         AllAppsButton.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
         AllAppsButton.Margin = left ? new Thickness(40, 0, 0, 24 + inset) : new Thickness(0, 0, 40, 24 + inset);
 
-        ClockPanel.Padding = new Thickness(0, 84, 0, 96 + inset);
+        ClockPanel.Padding = new Thickness(0, Math.Max(84, _sysInset.Top + 44), 0, 96 + inset);
+        SettingsButton.Margin = new Thickness(0, Math.Max(40, _sysInset.Top + 8), 24, 0);
 
         foreach (var slot in _slots)
         {
@@ -630,5 +685,40 @@ public partial class MainPage
         _introStep = -1;
         IntroHost.IsVisible = false;
         Preferences.Default.Set("IntroSeen", true);
+    }
+
+    private void ApplyWindowBackground()
+    {
+#if ANDROID
+        var window = Platform.CurrentActivity?.Window;
+        if (window is null)
+            return;
+
+        var theme = Microsoft.Maui.Platform.ColorExtensions.ToPlatform(
+            ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)]);
+
+        Android.Graphics.Drawables.Drawable bg = new Android.Graphics.Drawables.ColorDrawable(theme);
+
+        var sheetOpen = DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible;
+        var navPx = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(window.DecorView)
+            ?.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.NavigationBars())?.Bottom ?? 0;
+
+        if (sheetOpen && navPx > 0)
+        {
+            var layers = new Android.Graphics.Drawables.LayerDrawable(new Android.Graphics.Drawables.Drawable[]
+            {
+            new Android.Graphics.Drawables.ColorDrawable(theme),
+            new Android.Graphics.Drawables.ColorDrawable(Android.Graphics.Color.ParseColor("#111113"))
+            });
+            if (OperatingSystem.IsAndroidVersionAtLeast(23))
+            {
+                layers.SetLayerGravity(1, Android.Views.GravityFlags.Bottom);
+                layers.SetLayerHeight(1, navPx);
+            }
+            bg = layers;
+        }
+
+        window.SetBackgroundDrawable(bg);
+#endif
     }
 }

@@ -20,20 +20,32 @@ public partial class MainPage
     private sealed class Catalog
     {
         public readonly List<(Grid Section, List<(AppEntry App, View Tile)> Items)> Sections = new();
+        public Func<AppEntry, bool> Show = _ => true;
+        public bool Cancelled;
+
+        public void Add(Grid section, List<(AppEntry App, View Tile)> items)
+        {
+            Sections.Add((section, items));
+            Apply(section, items);
+        }
 
         public void Filter(Func<AppEntry, bool> show)
         {
+            Show = show;
             foreach (var (section, items) in Sections)
+                Apply(section, items);
+        }
+
+        private void Apply(Grid section, List<(AppEntry App, View Tile)> items)
+        {
+            var any = false;
+            foreach (var (app, tile) in items)
             {
-                var any = false;
-                foreach (var (app, tile) in items)
-                {
-                    var visible = show(app);
-                    tile.IsVisible = visible;
-                    any |= visible;
-                }
-                section.IsVisible = any;
+                var visible = Show(app);
+                tile.IsVisible = visible;
+                any |= visible;
             }
+            section.IsVisible = any;
         }
     }
 
@@ -53,6 +65,8 @@ public partial class MainPage
     private void OnAppsLoaded(List<AppEntry> apps)
     {
         _allApps = apps;
+        if (_drawerCatalog is { } oldDrawer) oldDrawer.Cancelled = true;
+        if (_editorCatalog is { } oldEditor) oldEditor.Cancelled = true;
         _drawerCatalog = null;
         _editorCatalog = null;
         _favTiles.Clear();
@@ -66,7 +80,11 @@ public partial class MainPage
                 OpenEditor();
         }
 
-        Dispatcher.Dispatch(() => { EnsureDrawerCatalog(); EnsureEditorCatalog(); });
+        Dispatcher.DispatchDelayed(TimeSpan.FromSeconds(2), () =>
+{
+    if (!_gestureActive)
+        EnsureDrawerCatalog();
+});
     }
 
     // _apps (carousel source) = favorites only; empty when none selected.
@@ -147,12 +165,22 @@ public partial class MainPage
     {
         host.Children.Clear();
         var catalog = new Catalog();
+        _ = FillCatalogAsync(catalog, _allApps, host, onTap, inlineLetter);
+        return catalog;
+    }
+
+    private async Task FillCatalogAsync(Catalog catalog, List<AppEntry> apps, VerticalStackLayout host,
+                                        Action<AppEntry> onTap, bool inlineLetter)
+    {
         var (iconSize, cellWidth) = inlineLetter ? (52.0, 68.0) : (56.0, 76.0);
 
-        foreach (var group in _allApps.GroupBy(a => LetterOf(a.Label)))
+        foreach (var group in apps.GroupBy(a => LetterOf(a.Label)))
         {
+            if (catalog.Cancelled)
+                return;
+
             var wrap = new FlexLayout { Wrap = FlexWrap.Wrap, JustifyContent = FlexJustify.Start };
-            var items = new List<(AppEntry, View)>();
+            var items = new List<(AppEntry App, View Tile)>();
             foreach (var app in group)
             {
                 var tile = MakeTile(app, onTap, iconSize, cellWidth);
@@ -201,10 +229,10 @@ public partial class MainPage
                 section.Add(wrap, 0, 1);
             }
 
+            catalog.Add(section, items);   // applies the current filter before it is shown
             host.Add(section);
-            catalog.Sections.Add((section, items));
+            await Task.Yield();            // let the UI draw a frame between sections
         }
-        return catalog;
     }
 
     // ------------------------------------------------------------------
@@ -239,6 +267,7 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void OpenEditor()
     {
+        HookFavReorder();
         EnsureEditorCatalog();
         RebuildFavRow();
         _ = OpenSheet(EditorHost, EditorSheet, EditorScrim);
@@ -371,6 +400,13 @@ public partial class MainPage
             EndIntro();
             return true;
         }
+
+        if (EditorHost.IsVisible)
+        {
+            CommitEditor();
+            return true;
+        }
+        
         if (DrawerPanel.IsVisible)
         {
             SearchEntry.Unfocus();

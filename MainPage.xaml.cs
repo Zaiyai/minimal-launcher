@@ -141,8 +141,16 @@ public partial class MainPage : ContentPage
         InitSettings();
         UpdateDateTime();
 
+#if ANDROID
+        MainActivity.FocusGained -= OnActivityFocus;
+        MainActivity.FocusGained += OnActivityFocus;
+        MainActivity.HomePressed -= OnActivityHome;
+        MainActivity.HomePressed += OnActivityHome;
+#endif
+
         Root.SizeChanged += (_, _) =>
         {
+            RemeasureInsets();
             PositionEdgeZone();
             LayoutCarousel();
             ApplyGestureExclusion();
@@ -155,13 +163,15 @@ public partial class MainPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        ApplyWindowBackground();
 
         UpdateDateTime();
         RefreshDefaultButton();
         PositionEdgeZone();
         ApplyGestureExclusion();
         SetReveal(0);
-        _ = RefreshAppsAsync();
+        if (_appsSignature.Length == 0)       // first load only; later resumes come through Activated
+            _ = RefreshAppsAsync();
 
         if (Window is not null)
         {
@@ -201,8 +211,12 @@ public partial class MainPage : ContentPage
 
     private void OnWindowActivated(object? sender, EventArgs e)
     {
-        RefreshDefaultButton();
-        _ = RefreshAppsAsync();
+        // Let the home screen draw first; the checks run a moment later.
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(350), () =>
+        {
+            RefreshDefaultButton();
+            _ = RefreshAppsAsync();
+        });
     }
 
     private void UpdateDateTime()
@@ -227,11 +241,15 @@ public partial class MainPage : ContentPage
     // ------------------------------------------------------------------
     // Installed apps
     // ------------------------------------------------------------------
+    private DateTime _lastAppCheckUtc;
+
     private async Task RefreshAppsAsync()
     {
-        if (_loadingApps)
+        if (_loadingApps ||
+            (_appsSignature.Length > 0 && (DateTime.UtcNow - _lastAppCheckUtc).TotalSeconds < 2))
             return;
 
+        _lastAppCheckUtc = DateTime.UtcNow;
         _loadingApps = true;
         try
         {
@@ -806,7 +824,22 @@ public partial class MainPage : ContentPage
 
     private void OnDateDoubleTapped(object? sender, TappedEventArgs e) => OpenHomeSettings();
 
-    private void RefreshDefaultButton() => SetDefaultButton.IsVisible = !IsDefaultLauncher();
+    private bool _checkingDefault;
+
+    private async void RefreshDefaultButton()
+    {
+        if (_checkingDefault)
+            return;
+
+        _checkingDefault = true;
+        try
+        {
+            var isDefault = await Task.Run(IsDefaultLauncher);
+            SetDefaultButton.IsVisible = !isDefault;
+        }
+        catch { }
+        finally { _checkingDefault = false; }
+    }
 
     private static bool IsDefaultLauncher()
     {
@@ -874,7 +907,15 @@ public partial class MainPage : ContentPage
     private static void OpenHomeSettings()
     {
 #if ANDROID
-        Platform.CurrentActivity?.StartActivity(new Intent(Settings.ActionHomeSettings));
+        var activity = Platform.CurrentActivity;
+        if (activity is null)
+            return;
+
+        try { activity.StartActivity(new Intent(Settings.ActionHomeSettings)); }
+        catch (ActivityNotFoundException)
+        {
+            try { activity.StartActivity(new Intent(Settings.ActionSettings)); } catch { }
+        }
 #endif
     }
 
