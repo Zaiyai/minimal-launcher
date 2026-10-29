@@ -12,6 +12,7 @@ public partial class MainPage
     private double ScrollSmoothingSeconds => 0.25 - 0.22 * LauncherSettings.Friction;   // friction 0.5 = old 0.14
     private double CenterFraction => LauncherSettings.CenterFraction;
     private int VisibleHalf => (LauncherSettings.VisibleApps - 1) / 2;
+    private double HoldMoveTolerance => LauncherSettings.HoldTolerance;
 
     private static readonly Color[] ThemeColors =
     {
@@ -118,9 +119,12 @@ public partial class MainPage
             ToggleRow("Left-handed mode", () => LauncherSettings.LeftHandedMode, v => LauncherSettings.LeftHandedMode = v));
 
         Section("LAUNCHING",
-            SliderRow("Loading time", 0.8, 3.0,
+            SliderRow("Loading time", 0.5, 3.0,
                 () => LauncherSettings.LoadingSeconds, v => LauncherSettings.LoadingSeconds = v,
-                v => $"{v:0.0} s", "0.8 s", "3 s"),
+                v => $"{v:0.0} s", "0.5 s", "3 s"),
+            SliderRow("Dead zone", 8, 48,
+            () => LauncherSettings.HoldTolerance, v => LauncherSettings.HoldTolerance = Math.Round(v),
+            v => $"{v:0} dp", "Strict", "Forgiving"),
             SliderRow("Keep list open after release", 3, 15,
                 () => LauncherSettings.KeepOpenSeconds, v => LauncherSettings.KeepOpenSeconds = Math.Round(v),
                 v => $"{v:0} s", "3 s", "15 s"),
@@ -579,8 +583,9 @@ public partial class MainPage
         Strip.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
         Strip.Margin = left ? new Thickness(32, 0, 0, 0) : new Thickness(0, 0, 32, 0);
 
-        EdgeZone.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
-        EdgeZone.WidthRequest = LauncherSettings.NavMode == 2 ? 120 : 64;
+        var follow = LauncherSettings.FollowThumb;
+        EdgeZone.HorizontalOptions = follow ? LayoutOptions.Fill : (left ? LayoutOptions.Start : LayoutOptions.End);
+        EdgeZone.WidthRequest = follow ? -1 : (LauncherSettings.NavMode == 2 ? 120 : 64);
 
         Handle.HorizontalOptions = left ? LayoutOptions.Start : LayoutOptions.End;
         Handle.Margin = left ? new Thickness(30, 0, 0, 0) : new Thickness(0, 0, 30, 0);

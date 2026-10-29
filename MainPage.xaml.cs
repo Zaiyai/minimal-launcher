@@ -15,12 +15,11 @@ public partial class MainPage : ContentPage
     // ---- Hold-to-launch ring ----
 
     private const double HoldStartDelaySeconds = 0.5;  // finger must be still this long before the ring starts
-    private const double HoldMoveTolerance = 8;        // dp of finger jitter allowed while "holding"
     private static readonly bool LaunchOnRelease = false; // true = lifting the finger on target launches immediately
 
     // ---- Scrolling feel ----
     private const double SnapIdleSeconds = 0.12;       // finger still this long -> list snaps to the nearest app
-    private const double FineZone = 140;               // finger travel (dp) that maps directly to list movement
+    private const double FineZone = 100;               // finger travel (dp) that maps directly to list movement
     private const double AutoScrollGain = 2.5;         // beyond the fine zone: list speed = overshoot * gain (dp/s)
     private const double MaxOvershoot = 200;           // caps the auto-scroll speed
 
@@ -139,6 +138,7 @@ public partial class MainPage : ContentPage
         BuildSlots();
         LoadFavorites();
         InitSettings();
+        EdgeZone.HandlerChanged += (_, _) => HookEdgeTouch();
         UpdateDateTime();
 
 #if ANDROID
@@ -477,65 +477,12 @@ public partial class MainPage : ContentPage
             : ImageSource.FromStream(() => new MemoryStream(bytes));
     }
 
-    private void OnEdgePanUpdated(object? sender, PanUpdatedEventArgs e)
-    {
-        switch (e.StatusType)
-        {
-            case GestureStatus.Started:
-                if (_apps.Count == 0)
-                    return; // still loading, or nothing to show
 
-                this.AbortAnimation("collapse");
-                _gestureActive = true;
-                if (LauncherSettings.FollowThumb)
-                    _thumbY = Math.Clamp(TouchDownY(), 120, Math.Max(120, Strip.Height - 140));
-                _fingerX = _fingerY = 0;
-                _anchorX = _anchorY = 0;
-                _scrollBase = _scrollTarget = _scroll = Math.Clamp(_lastScroll, 0, MaxScroll); // resume where you left off
-                _activeIndex = Math.Clamp((int)Math.Round(_scroll / Pitch), 0, _apps.Count - 1);
-                _snapped = true;
-                _lastMoveUtc = _anchorUtc = _lastFrame = DateTime.UtcNow;
-                SetHoldProgress(0);
-                _frameTimer?.Start();
-                LayoutCarousel();
-                break;
-
-            case GestureStatus.Running:
-                if (!_gestureActive) return;
-
-                // Left drag = open the column.
-                SetReveal(Math.Clamp(-e.TotalX * Side / RevealDistance, 0, 1));
-
-                _fingerX = e.TotalX;
-                _fingerY = e.TotalY;
-                UpdateScrollTarget();
-
-                // Real movement (beyond jitter) cancels any hold in progress.
-                if (Math.Abs(_fingerX - _anchorX) > HoldMoveTolerance ||
-                    Math.Abs(_fingerY - _anchorY) > HoldMoveTolerance)
-                {
-                    _anchorX = _fingerX;
-                    _anchorY = _fingerY;
-                    _lastMoveUtc = DateTime.UtcNow;
-                    _snapped = false;
-                    RestartHold();
-                }
-                break;
-
-            case GestureStatus.Completed:
-                EndGesture(allowLaunch: true);
-                break;
-
-            case GestureStatus.Canceled:
-                EndGesture(allowLaunch: false);
-                break;
-        }
-    }
 
     // Finger offset -> where the list wants to be (inside the fine zone, dampened by sensitivity).
     private void UpdateScrollTarget()
     {
-        var fine = Math.Clamp(_fingerY, -FineZone, FineZone) * ScrollSensitivity;
+        var fine = Math.Clamp(_fingerY, -FineZone, FineZone) * ScrollSensitivity * TravelGain;
         _scrollTarget = Math.Clamp(_scrollBase + ScrollDirection * fine, 0, MaxScroll);
     }
 
@@ -549,7 +496,7 @@ public partial class MainPage : ContentPage
         if (!_gestureActive || _apps.Count == 0)
             return;
 
-        var slack = FineZone * ScrollSensitivity;
+        var slack = FineZone * ScrollSensitivity * TravelGain;
 
         // 1) Past the fine zone the list keeps moving on its own, so a long list stays reachable.
         var excess = _fingerY - Math.Clamp(_fingerY, -FineZone, FineZone);
@@ -757,18 +704,9 @@ public partial class MainPage : ContentPage
         if (Root.Height <= 0)
             return;
 
-        if (LauncherSettings.FollowThumb)
-        {
-            // Full-height zone, kept clear of the corner buttons.
-            EdgeZone.VerticalOptions = LayoutOptions.Fill;
-            EdgeZone.HeightRequest = -1;
-            EdgeZone.Margin = new Thickness(0, 100, 0, 90 + NavInset);
-            return;
-        }
-
-        EdgeZone.VerticalOptions = LayoutOptions.Start;
-        EdgeZone.HeightRequest = 200;
-        EdgeZone.Margin = new Thickness(0, Root.Height * CenterFraction - 100, 0, 0);
+        EdgeZone.VerticalOptions = LayoutOptions.Fill;
+        EdgeZone.HeightRequest = -1;
+        EdgeZone.Margin = new Thickness(0, 0, 0, NavInset);
     }
 
     // Stops Android's edge-back gesture from stealing the swipe in this zone.

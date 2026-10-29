@@ -7,6 +7,25 @@
              Shell.NavBarIsVisible="False">
 
     <Grid x:Name="Root">
+
+        <Grid x:Name="EdgeZone"
+              WidthRequest="64"
+              HeightRequest="200"
+              HorizontalOptions="End"
+              VerticalOptions="Start"
+              BackgroundColor="Transparent">
+
+            <BoxView x:Name="Handle"
+                     WidthRequest="3"
+                     HeightRequest="46"
+                     CornerRadius="2"
+                     Color="#8A8A8A"
+                     HorizontalOptions="End"
+                     VerticalOptions="Center"
+                     TranslationY="120"
+                     Margin="0,0,30,0"/>
+        </Grid>
+
         <!-- Main Clock & Launcher Toggle Header -->
         <Grid x:Name="ClockPanel"
               RowDefinitions="Auto,*,Auto"
@@ -55,6 +74,8 @@
                     HorizontalOptions="Center"
                     Clicked="OnSetDefaultClicked"/>
         </Grid>
+
+
 
         <!-- Settings button (top-right) -->
         <Grid x:Name="SettingsButton"
@@ -174,29 +195,6 @@
                 <TapGestureRecognizer Tapped="OnAllAppsClicked"/>
             </Grid.GestureRecognizers>
         </Grid>
-
-        <!-- Edge Pan Zone -->
-        <Grid x:Name="EdgeZone"
-              WidthRequest="64"
-              HeightRequest="200"
-              HorizontalOptions="End"
-              VerticalOptions="Start"
-              BackgroundColor="Transparent">
-
-            <BoxView x:Name="Handle"
-                     WidthRequest="3"
-                     HeightRequest="46"
-                     CornerRadius="2"
-                     Color="#8A8A8A"
-                     HorizontalOptions="End"
-                     VerticalOptions="Center"
-                     Margin="0,0,30,0"/>
-
-            <Grid.GestureRecognizers>
-                <PanGestureRecognizer PanUpdated="OnEdgePanUpdated"/>
-            </Grid.GestureRecognizers>
-        </Grid>
-
 
         <!-- App drawer -->
         <Grid x:Name="DrawerPanel"
@@ -356,10 +354,10 @@
             </Border>
 
             <Grid Grid.Row="1"
-                    VerticalOptions="Start"
-                    HeightRequest="76"
+                  VerticalOptions="Start"
+                  HeightRequest="76"
                   Margin="0,0,110,0"
-                    BackgroundColor="Transparent">
+                  BackgroundColor="Transparent">
                 <Grid.GestureRecognizers>
                     <PanGestureRecognizer PanUpdated="OnEditorPan"/>
                 </Grid.GestureRecognizers>

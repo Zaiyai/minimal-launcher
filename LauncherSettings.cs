@@ -12,7 +12,8 @@ internal static class LauncherSettings
         ["nav_mode"] = 1,            // 0 = 3-button, 1 = gestures, 2 = wide
         ["ColumnPlacement"] = "Follow thumb",           // 0 = fixed, 1 = follow thumb
         ["LeftHandedMode"] = false,
-        ["loading_seconds"] = 3.0,
+        ["loading_seconds"] = 0.7,
+        ["hold_tolerance"] = 14.0,
         ["keep_open_seconds"] = 6.0,
         ["reverse_roll"] = false,
         ["haptic_ticks"] = true,
@@ -47,6 +48,7 @@ internal static class LauncherSettings
         Cache.Clear();
     }
 
+    public static double HoldTolerance { get => Get<double>("hold_tolerance"); set => Set("hold_tolerance", value); }
     public static int VisibleApps { get => Get<int>("visible_apps"); set => Set("visible_apps", value); }
     public static double CenterFraction { get => Get<double>("center_fraction"); set => Set("center_fraction", value); }
     public static double RollSpeed { get => Get<double>("roll_speed"); set => Set("roll_speed", value); }
