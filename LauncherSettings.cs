@@ -21,6 +21,7 @@ internal static class LauncherSettings
         ["accent"] = 0,
         ["show_date"] = true,
         ["ReduceMotion"] = false,
+        ["wallpaper_dim"] = 0.5,
     };
     private static readonly Dictionary<string, object> Cache = new();
 
@@ -48,6 +49,7 @@ internal static class LauncherSettings
         Cache.Clear();
     }
 
+    public static double WallpaperDim { get => Get<double>("wallpaper_dim"); set => Set("wallpaper_dim", value); }
     public static double HoldTolerance { get => Get<double>("hold_tolerance"); set => Set("hold_tolerance", value); }
     public static int VisibleApps { get => Get<int>("visible_apps"); set => Set("visible_apps", value); }
     public static double CenterFraction { get => Get<double>("center_fraction"); set => Set("center_fraction", value); }

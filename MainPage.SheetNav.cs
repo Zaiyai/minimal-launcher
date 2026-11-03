@@ -2,11 +2,12 @@ namespace MinimalLauncher;
 
 public partial class MainPage
 {
-    private void OnSettingsToWidgets(object? sender, EventArgs e)
+    private async void OnSettingsToWidgets(object? sender, EventArgs e)
     {
         Tick();
-        PrepareWidgets();
-        _ = SwitchSheet(SettingsHost, SettingsSheet, SettingsScrim, WidgetHost, WidgetSheet, WidgetScrim);
+        _ = WidgetScroll.ScrollToAsync(0, 0, false);
+        await SwitchSheet(SettingsHost, SettingsSheet, SettingsScrim, WidgetHost, WidgetSheet, WidgetScrim);
+        await LoadWidgetCatalogAsync();   // heavy work starts only once the sheet has landed
     }
 
     private void OnWidgetsToSettings(object? sender, EventArgs e)
@@ -42,6 +43,7 @@ public partial class MainPage
             v.CancelAnimations();
 
         toHost.IsVisible = true;
+        toSheet.InputTransparent = true;
 
         if (!LauncherSettings.ReduceMotion)
         {

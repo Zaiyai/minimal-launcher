@@ -46,6 +46,7 @@ public partial class MainPage
         try { _widgetHost!.StartListening(); } catch { }
 #endif
         ShowWidgetPage(_widgetPage);
+        StartLiveData();
     }
 
     private void StopWidgets()
@@ -53,6 +54,7 @@ public partial class MainPage
 #if ANDROID
         try { _widgetHost?.StopListening(); } catch { }
 #endif
+        StopLiveData();
     }
 
     private static (int Id, string Pkg, string Label) ParseNative(string entry)
@@ -136,11 +138,20 @@ public partial class MainPage
         {
             EnsureWidgetHost();
             var info = _widgetMgr!.GetAppWidgetInfo(id);
-            if (info is not null)
+            if (info is not null && _widgetHost!.CreateView(Android.App.Application.Context, id, info) is { } hv)
             {
-                var hv = _widgetHost!.CreateView(Android.App.Application.Context, id, info);
                 var size = (int)WidgetSize;
-                hv.UpdateAppWidgetSize(null, size, size, size, size);   // tell the widget it has a 4×4 slot
+                if (OperatingSystem.IsAndroidVersionAtLeast(31))
+                {
+                    hv.UpdateAppWidgetSize(new Android.OS.Bundle(),
+                        new List<Android.Util.SizeF> { new Android.Util.SizeF(size, size) });
+                }
+                else
+                {
+#pragma warning disable CA1422
+                    hv.UpdateAppWidgetSize(null, size, size, size, size);
+#pragma warning restore CA1422
+                }
                 host.Native = hv;
             }
         }
@@ -161,6 +172,7 @@ public partial class MainPage
         }
 
         _widgetStack.Add(entry);
+        OnBuiltInAdded(id);
         CommitWidgets(_widgetStack.Count - 1);
     }
 
@@ -194,14 +206,7 @@ public partial class MainPage
     // ------------------------------------------------------------------
     // The sheet
     // ------------------------------------------------------------------
-    private void PrepareWidgets()
-    {
-        BuildDefaultCards();
-        BuildAppCards();
-        RebuildStackChips();
-        UpdateWidgetStates();
-        _ = WidgetScroll.ScrollToAsync(0, 0, false);
-    }
+
 
     private void OnWidgetDone(object? sender, EventArgs e) => CloseOverlays();
     private void OnWidgetScrimTapped(object? sender, TappedEventArgs e) => CloseOverlays();
@@ -231,6 +236,64 @@ public partial class MainPage
         }
     }
 
+
+    // ------------------------------------------------------------------
+    // The sheet: content loads after the slide-up finishes
+    // ------------------------------------------------------------------
+    private int _catalogGen;
+    private string _appCardsKey = string.Empty;
+
+    private async Task LoadWidgetCatalogAsync()
+    {
+        var gen = ++_catalogGen;
+
+        BuildDefaultCards();
+        RebuildStackChips();
+        UpdateWidgetStates();
+#if ANDROID
+        EnsureWidgetHost();
+        var mgr = _widgetMgr!;
+        var apps = _allApps;
+        var options = await Task.Run(() => QueryWidgetOptions(mgr, apps));   // binder calls stay off the UI thread
+        if (gen != _catalogGen || !WidgetHost.IsVisible)
+            return;
+
+        var key = string.Join('|', options.Select(o => o.App.PackageName));
+        if (key == _appCardsKey && AppCards.Children.Count > 0)
+        {
+            UpdateWidgetStates();   // same list as last time: nothing to rebuild
+            return;
+        }
+
+        _appCardsKey = string.Empty;
+        AppCards.Children.Clear();
+        _appStates.Clear();
+
+        foreach (var o in options)
+        {
+            var pkg = o.App.PackageName;
+            var info = o.Info;
+            var icon = MakeIconTile(o.App, 40);
+            icon.HorizontalOptions = LayoutOptions.Start;
+
+            AppCards.Add(MakeWidgetCard(o.App.Label, "4×4 · widget space", icon, true,
+                () => _widgetStack.Any(e => e.StartsWith("native:") && ParseNative(e).Pkg == pkg),
+                () => ToggleNative(pkg, info),
+                _appStates));
+
+            await Task.Yield();          // one card per frame
+            if (gen != _catalogGen)
+                return;
+        }
+
+        if (options.Count == 0)
+            AppCards.Add(Mono("No 4×4 widgets found", 12, "#6C6C70"));
+
+        _appCardsKey = key;
+        UpdateWidgetStates();
+#endif
+    }
+
     private void BuildDefaultCards()
     {
         if (DefaultCards.Children.Count > 0)
@@ -245,46 +308,7 @@ public partial class MainPage
         }
     }
 
-    private void BuildAppCards()
-    {
-        AppCards.Children.Clear();
-        _appStates.Clear();
-#if ANDROID
-        EnsureWidgetHost();
-        var self = Android.App.Application.Context.PackageName;
-        var pm = Android.App.Application.Context.PackageManager;
 
-        // One card per app (its largest widget), home-screen widgets only.
-        var apps = _widgetMgr!.InstalledProviders!
-            .Where(p => p.Provider?.PackageName is { } name && name != self && ((int)p.WidgetCategory & 1) != 0)
-            .GroupBy(p => p.Provider!.PackageName!)
-            .Select(g =>
-            {
-                var info = g.OrderByDescending(p => p.MinWidth * p.MinHeight).First();
-                var app = _allApps.FirstOrDefault(a => a.PackageName == g.Key)
-                          ?? new AppEntry(info.LoadLabel(pm) ?? g.Key, g.Key, string.Empty, null);
-                return (Pkg: g.Key, Info: info, App: app);
-            })
-            .OrderBy(x => x.App.Label, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        foreach (var x in apps)
-        {
-            var pkgName = x.Pkg;
-            var info = x.Info;
-            var icon = MakeIconTile(x.App, 40);
-            icon.HorizontalOptions = LayoutOptions.Start;
-
-            AppCards.Add(MakeWidgetCard(x.App.Label, "4×4 · widget space", icon, true,
-                () => _widgetStack.Any(e => e.StartsWith("native:") && ParseNative(e).Pkg == pkgName),
-                () => ToggleNative(pkgName, info),
-                _appStates));
-        }
-
-        if (apps.Count == 0)
-            AppCards.Add(Mono("No app widgets found", 12, "#6C6C70"));
-#endif
-    }
 
     private void UpdateWidgetStates()
     {
@@ -467,6 +491,46 @@ public partial class MainPage
     private Android.Appwidget.AppWidgetHost? _widgetHost;
     private Android.Appwidget.AppWidgetManager? _widgetMgr;
     private int _pendingWidgetId = -1;
+
+    private sealed record WidgetOption(AppEntry App, Android.Appwidget.AppWidgetProviderInfo Info);
+
+    // Android sizes: n cells = 70n - 30 dp. The small tolerance absorbs px rounding (250dp can read as 250.1).
+    private static int Cells(double dp) => (int)Math.Ceiling((dp + 30) / 70.0 - 0.05);
+
+    // Strict: the widget's default size must be exactly 4×4.
+    private static bool Is4x4(Android.Appwidget.AppWidgetProviderInfo p, float density)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(31) && p.TargetCellWidth > 0 && p.TargetCellHeight > 0)
+            return p.TargetCellWidth == 4 && p.TargetCellHeight == 4;
+
+        // MinWidth / MinHeight are in pixels, so convert to dp first.
+        return Cells(p.MinWidth / density) == 4 && Cells(p.MinHeight / density) == 4;
+    }
+
+    private static List<WidgetOption> QueryWidgetOptions(Android.Appwidget.AppWidgetManager mgr, List<AppEntry> apps)
+    {
+        var ctx = Android.App.Application.Context;
+        var pm = ctx.PackageManager!;
+        var density = ctx.Resources?.DisplayMetrics?.Density ?? 1f;
+        var self = ctx.PackageName;
+        var result = new List<WidgetOption>();
+
+        if (mgr.InstalledProviders is not { } providers)
+            return result;
+
+        foreach (var g in providers
+            .Where(p => p.Provider?.PackageName is { } name && name != self
+                        && ((int)p.WidgetCategory & 1) != 0 && Is4x4(p, density))
+            .GroupBy(p => p.Provider!.PackageName!))
+        {
+            var info = g.First();
+            var app = apps.FirstOrDefault(a => a.PackageName == g.Key)
+                      ?? new AppEntry(info.LoadLabel(pm) ?? g.Key, g.Key, string.Empty, null);
+            result.Add(new WidgetOption(app, info));
+        }
+
+        return result.OrderBy(o => o.App.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
 
     private void EnsureWidgetHost()
     {

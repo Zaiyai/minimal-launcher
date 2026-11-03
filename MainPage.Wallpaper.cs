@@ -7,10 +7,8 @@ namespace MinimalLauncher;
 public partial class MainPage
 {
     private const string WallpaperKey = "wallpaper";
-    private const string WallpaperDimKey = "wallpaper_dim";
-
+    private double _wallpaperDim = LauncherSettings.WallpaperDim;
     private string _wallpaperId = Preferences.Default.Get(WallpaperKey, "ink");   // "ink", another preset id, or "photo:<file>"
-    private double _wallpaperDim = Preferences.Default.Get(WallpaperDimKey, 0.0);
     private bool _dimSyncing;
     private readonly List<(string Id, Border Card, Border Check)> _wpCards = new();
 
@@ -49,10 +47,15 @@ public partial class MainPage
 
     // Colour used for the window behind the page (status / navigation bar strips).
     private Color WindowBaseColor() =>
-        _wallpaperId != "ink" && Presets.FirstOrDefault(p => p.Id == _wallpaperId) is { } p
-            ? p.Base
-            : ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
+    _wallpaperId != "ink" && Presets.FirstOrDefault(p => p.Id == _wallpaperId) is { } p
+        ? Darken(p.Base, _wallpaperDim)
+        : ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
 
+    private static Color Darken(Color c, double amount) =>
+        new((float)(c.Red * (1 - amount)), (float)(c.Green * (1 - amount)), (float)(c.Blue * (1 - amount)));
+
+    // Ink is just the Theme colour, so only real wallpapers get dimmed.
+    private void ApplyDim() => WallpaperDim.Opacity = _wallpaperId == "ink" ? 0 : _wallpaperDim;
     // Ink shows the Theme colour; everything else paints the layer.
     private void ApplyWallpaper()
     {
@@ -77,8 +80,7 @@ public partial class MainPage
         {
             WallpaperLayer.Background = preset.Brush;
         }
-
-        WallpaperDim.Opacity = _wallpaperDim;
+        ApplyDim();
         ApplyWindowBackground();
     }
 
@@ -110,11 +112,14 @@ public partial class MainPage
             return;
 
         _wallpaperDim = e.NewValue;
-        WallpaperDim.Opacity = e.NewValue;   // live preview
+        ApplyDim();   // live preview
     }
 
-    private void OnDimDragCompleted(object? sender, EventArgs e) =>
-        Preferences.Default.Set(WallpaperDimKey, _wallpaperDim);
+    private void OnDimDragCompleted(object? sender, EventArgs e)
+{
+    LauncherSettings.WallpaperDim = _wallpaperDim;
+    ApplyWindowBackground();
+}
 
     // ------------------------------------------------------------------
     // Cards

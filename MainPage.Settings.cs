@@ -146,6 +146,8 @@ public partial class MainPage
             ActionButton("Reset to defaults", (_, _) =>
             {
                 LauncherSettings.Reset();
+                _wallpaperDim = LauncherSettings.WallpaperDim;
+                ApplyDim();
                 ApplySettings();
                 SyncSettingsUi();
             }));
