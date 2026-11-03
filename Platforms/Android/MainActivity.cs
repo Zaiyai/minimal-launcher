@@ -25,6 +25,14 @@ public class MainActivity : MauiAppCompatActivity
     public static event Action? FocusGained;   // window focus back, bars re-hidden
     public static event Action? HomePressed;   // Home pressed while the launcher is already running
 
+    public static event Action<int, Android.App.Result, Android.Content.Intent?>? ActivityResultReceived;
+
+    protected override void OnActivityResult(int requestCode, Android.App.Result resultCode, Android.Content.Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        ActivityResultReceived?.Invoke(requestCode, resultCode, data);
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);

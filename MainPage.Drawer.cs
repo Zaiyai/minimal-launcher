@@ -401,12 +401,24 @@ public partial class MainPage
             return true;
         }
 
+        if (WidgetHost.IsVisible)
+        {
+            _ = CloseSheet(WidgetHost, WidgetSheet, WidgetScrim);
+            return true;
+        }
+
+        if (WallpaperHost.IsVisible)
+        {
+            _ = CloseSheet(WallpaperHost, WallpaperSheet, WallpaperScrim);
+            return true;
+        }
+
         if (EditorHost.IsVisible)
         {
             CommitEditor();
             return true;
         }
-        
+
         if (DrawerPanel.IsVisible)
         {
             SearchEntry.Unfocus();

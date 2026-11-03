@@ -137,7 +137,9 @@ public partial class MainPage : ContentPage
         InitializeComponent();
         BuildSlots();
         LoadFavorites();
+        LoadWidgetStack();
         InitSettings();
+        ApplyWallpaper();
         EdgeZone.HandlerChanged += (_, _) => HookEdgeTouch();
         UpdateDateTime();
 

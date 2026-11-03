@@ -8,6 +8,16 @@
 
     <Grid x:Name="Root">
 
+        <Grid x:Name="WallpaperLayer"
+              InputTransparent="True">
+            <Image x:Name="WallpaperImage"
+                   Aspect="AspectFill"
+                   IsVisible="False"/>
+            <BoxView x:Name="WallpaperDim"
+                     Color="Black"
+                     Opacity="0"/>
+        </Grid>
+
         <Grid x:Name="EdgeZone"
               WidthRequest="64"
               HeightRequest="200"
@@ -59,6 +69,37 @@
                 </Label>
 
             </VerticalStackLayout>
+
+            <Border x:Name="WidgetStack"
+                    Grid.Row="1"
+                    IsVisible="False"
+                    WidthRequest="250"
+                    HeightRequest="250"
+                    HorizontalOptions="Start"
+                    VerticalOptions="Start"
+                    Margin="24,28,0,0"
+                    BackgroundColor="#1C1C1E"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 28">
+                <Grid>
+                    <ContentView x:Name="WidgetContent"/>
+                    <HorizontalStackLayout x:Name="WidgetDots"
+                                           Spacing="4"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="End"
+                                           Margin="0,0,0,6"/>
+                </Grid>
+                <Border.GestureRecognizers>
+                    <SwipeGestureRecognizer Direction="Left"
+                                            Swiped="OnWidgetSwiped"/>
+                    <SwipeGestureRecognizer Direction="Right"
+                                            Swiped="OnWidgetSwiped"/>
+                    <SwipeGestureRecognizer Direction="Up"
+                                            Swiped="OnWidgetSwiped"/>
+                    <SwipeGestureRecognizer Direction="Down"
+                                            Swiped="OnWidgetSwiped"/>
+                </Border.GestureRecognizers>
+            </Border>
 
             <Button x:Name="SetDefaultButton"
                     Grid.Row="2"
@@ -381,7 +422,7 @@
                     BackgroundColor="#111113"
                     StrokeThickness="0"
                     StrokeShape="RoundRectangle 28,28,0,0">
-                <Grid RowDefinitions="Auto,Auto,*"
+                <Grid RowDefinitions="Auto,Auto,*,Auto"
                       Padding="20,10,20,0">
                     <BoxView Grid.Row="0"
                              WidthRequest="44"
@@ -416,6 +457,29 @@
                         <VerticalStackLayout x:Name="SettingsList"
                                              Padding="0,0,0,48"/>
                     </ScrollView>
+
+                    <Grid Grid.Row="3"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="12"
+                          Padding="0,10,0,20">
+                        <Button Text="Add wallpaper"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="28"
+                                HeightRequest="56"
+                                Clicked="OnSettingsToWallpaper"/>
+                        <Button Grid.Column="1"
+                                Text="Widgets"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="28"
+                                HeightRequest="56"
+                                Clicked="OnSettingsToWidgets"/>
+                    </Grid>
                 </Grid>
             </Border>
 
@@ -430,6 +494,233 @@
                 </Grid.GestureRecognizers>
             </Grid>
         </Grid>
+
+
+        <!-- Add Widget sheet -->
+        <Grid x:Name="WidgetHost"
+              IsVisible="False"
+              RowDefinitions="12*,88*">
+            <BoxView x:Name="WidgetScrim"
+                     Grid.RowSpan="2"
+                     Color="#99000000"
+                     Opacity="0">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnWidgetScrimTapped"/>
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <Border x:Name="WidgetSheet"
+                    Grid.Row="1"
+                    BackgroundColor="#111113"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 28,28,0,0">
+                <Grid RowDefinitions="Auto,Auto,*,Auto"
+                      Padding="20,10,20,0">
+                    <BoxView WidthRequest="44"
+                             HeightRequest="4"
+                             CornerRadius="2"
+                             Color="#3A3A3C"
+                             HorizontalOptions="Center"/>
+
+                    <Grid Grid.Row="1"
+                          ColumnDefinitions="*,Auto"
+                          Margin="0,18,0,12">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="ADD WIDGET"
+                                   FontFamily="JetBrainsMonoBold"
+                                   FontSize="16"
+                                   CharacterSpacing="1"
+                                   TextColor="White"/>
+                            <Label Text="One 4×4 stack · swipe any direction"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="13"
+                                   TextColor="#8A8A8A"/>
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1"
+                                Text="Done"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="20"
+                                HeightRequest="40"
+                                Padding="22,0"
+                                VerticalOptions="Start"
+                                Clicked="OnWidgetDone"/>
+                    </Grid>
+
+                    <ScrollView x:Name="WidgetScroll"
+                                Grid.Row="2">
+                        <VerticalStackLayout Padding="0,0,0,48">
+                            <FlexLayout x:Name="StackChips"
+                                        Wrap="Wrap"/>
+
+                            <Label Text="DEFAULT WIDGETS"
+                                   Margin="0,16,0,8"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="13"
+                                   CharacterSpacing="1.5"
+                                   TextColor="#6C6C70"/>
+                            <ScrollView Orientation="Horizontal"
+                                        HorizontalScrollBarVisibility="Never">
+                                <HorizontalStackLayout x:Name="DefaultCards"
+                                                       Spacing="10"/>
+                            </ScrollView>
+
+                            <Label Text="OTHER APPS"
+                                   Margin="0,24,0,4"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="13"
+                                   CharacterSpacing="1.5"
+                                   TextColor="#6C6C70"/>
+                            <Label Text="Blank 4×4 space an app fills with its own widget"
+                                   Margin="0,0,0,8"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="12"
+                                   TextColor="#8A8A8A"/>
+                            <ScrollView Orientation="Horizontal"
+                                        HorizontalScrollBarVisibility="Never">
+                                <HorizontalStackLayout x:Name="AppCards"
+                                                       Spacing="10"/>
+                            </ScrollView>
+                        </VerticalStackLayout>
+                    </ScrollView>
+
+                    <Grid Grid.Row="3"
+                          ColumnDefinitions="*,*"
+                          ColumnSpacing="12"
+                          Padding="0,10,0,20">
+                        <Button Text="Add wallpaper"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="28"
+                                HeightRequest="56"
+                                Clicked="OnWidgetsToWallpaper"/>
+                        <Button Grid.Column="1"
+                                Text="Settings"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="28"
+                                HeightRequest="56"
+                                Clicked="OnWidgetsToSettings"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1"
+                  VerticalOptions="Start"
+                  HeightRequest="72"
+                  Margin="0,0,110,0"
+                  BackgroundColor="Transparent">
+                <Grid.GestureRecognizers>
+                    <PanGestureRecognizer PanUpdated="OnWidgetPan"/>
+                </Grid.GestureRecognizers>
+            </Grid>
+        </Grid>
+
+        <!-- Wallpaper sheet -->
+        <Grid x:Name="WallpaperHost"
+              IsVisible="False"
+              RowDefinitions="42*,58*">
+            <BoxView x:Name="WallpaperScrim"
+                     Grid.RowSpan="2"
+                     Color="#01000000"
+                     Opacity="0">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnWallpaperScrimTapped"/>
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <Border x:Name="WallpaperSheet"
+                    Grid.Row="1"
+                    BackgroundColor="#111113"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 28,28,0,0">
+                <Grid RowDefinitions="Auto,Auto,*,Auto"
+                      Padding="20,10,20,0">
+                    <BoxView WidthRequest="44"
+                             HeightRequest="4"
+                             CornerRadius="2"
+                             Color="#3A3A3C"
+                             HorizontalOptions="Center"/>
+
+                    <Grid Grid.Row="1"
+                          ColumnDefinitions="*,Auto"
+                          Margin="0,18,0,8">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="WALLPAPER"
+                                   FontFamily="JetBrainsMonoBold"
+                                   FontSize="16"
+                                   CharacterSpacing="1"
+                                   TextColor="White"/>
+                            <Label x:Name="WallpaperName"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="13"
+                                   TextColor="#8A8A8A"/>
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1"
+                                Text="Done"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="20"
+                                HeightRequest="40"
+                                Padding="22,0"
+                                VerticalOptions="Start"
+                                Clicked="OnWallpaperDone"/>
+                    </Grid>
+
+                    <ScrollView Grid.Row="2"
+                            x:Name="WallpaperScroll">
+                        <VerticalStackLayout x:Name="WallpaperList"
+                                Padding="0,4,0,24"/>
+                    </ScrollView>
+
+                    <Grid Grid.Row="3"
+                          ColumnDefinitions="Auto,*,Auto"
+                          ColumnSpacing="12"
+                          Padding="0,10,0,20">
+                        <Label Text="Dim"
+                               FontFamily="JetBrainsMonoRegular"
+                               FontSize="13"
+                               TextColor="#8A8A8A"
+                               VerticalOptions="Center"/>
+                        <Slider x:Name="WallpaperDimSlider"
+                                Grid.Column="1"
+                                Minimum="0"
+                                Maximum="0.8"
+                                ThumbColor="White"
+                                MaximumTrackColor="#3A3A3C"
+                                ValueChanged="OnDimChanged"
+                                DragCompleted="OnDimDragCompleted"/>
+                        <Label x:Name="DimValueLabel"
+                               Grid.Column="2"
+                               WidthRequest="40"
+                               HorizontalTextAlignment="End"
+                               FontFamily="JetBrainsMonoRegular"
+                               FontSize="13"
+                               TextColor="#8A8A8A"
+                               VerticalOptions="Center"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1"
+                  VerticalOptions="Start"
+                  HeightRequest="72"
+                  Margin="0,0,110,0"
+                  BackgroundColor="Transparent">
+                <Grid.GestureRecognizers>
+                    <PanGestureRecognizer PanUpdated="OnWallpaperPan"/>
+                </Grid.GestureRecognizers>
+            </Grid>
+        </Grid>
+
         <Grid x:Name="IntroHost"
               IsVisible="False"
               BackgroundColor="#D9000000">

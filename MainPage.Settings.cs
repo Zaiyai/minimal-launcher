@@ -699,12 +699,12 @@ public partial class MainPage
         if (window is null)
             return;
 
-        var theme = Microsoft.Maui.Platform.ColorExtensions.ToPlatform(
-            ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)]);
+        var theme = Microsoft.Maui.Platform.ColorExtensions.ToPlatform(WindowBaseColor());
 
         Android.Graphics.Drawables.Drawable bg = new Android.Graphics.Drawables.ColorDrawable(theme);
 
-        var sheetOpen = DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible;
+        var sheetOpen = DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible
+             || WidgetHost.IsVisible || WallpaperHost.IsVisible;
         var navPx = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(window.DecorView)
             ?.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.NavigationBars())?.Bottom ?? 0;
 
