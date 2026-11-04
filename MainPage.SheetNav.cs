@@ -19,23 +19,24 @@ public partial class MainPage
     }
 
     // The wallpaper sheet isn't built yet.
+    // The wallpaper sheet isn't built yet.
     private void OnSettingsToWallpaper(object? sender, EventArgs e)
     {
         Tick();
         PrepareWallpaper();
-        _ = SwitchSheet(SettingsHost, SettingsSheet, SettingsScrim, WallpaperHost, WallpaperSheet, WallpaperScrim);
+        _ = SwitchSheet(SettingsHost, SettingsSheet, SettingsScrim, WallpaperHost, WallpaperSheet, WallpaperScrim, fadeScrims: true);
     }
 
     private void OnWidgetsToWallpaper(object? sender, EventArgs e)
     {
         Tick();
         PrepareWallpaper();
-        _ = SwitchSheet(WidgetHost, WidgetSheet, WidgetScrim, WallpaperHost, WallpaperSheet, WallpaperScrim);
+        _ = SwitchSheet(WidgetHost, WidgetSheet, WidgetScrim, WallpaperHost, WallpaperSheet, WallpaperScrim, fadeScrims: true);
     }
 
     // One sheet slides away while the next slides up. The old scrim keeps dimming until the swap, so nothing flashes.
     private async Task SwitchSheet(View fromHost, View fromSheet, View fromScrim,
-                                   View toHost, View toSheet, View toScrim)
+                               View toHost, View toSheet, View toScrim, bool fadeScrims = false)
     {
         var fromGen = _sheetGen[fromHost] = _sheetGen.GetValueOrDefault(fromHost) + 1;
         var toGen = _sheetGen[toHost] = _sheetGen.GetValueOrDefault(toHost) + 1;
@@ -49,9 +50,18 @@ public partial class MainPage
         {
             toSheet.TranslationY = Root.Height;
             toScrim.Opacity = 0;
-            await Task.WhenAll(
-                toSheet.TranslateToAsync(0, 0, SheetMs, Easing.CubicOut),
-                fromSheet.TranslateToAsync(0, Root.Height, SheetMs, Easing.CubicIn));
+
+            var moves = new List<Task>
+    {
+        toSheet.TranslateToAsync(0, 0, SheetMs, Easing.CubicOut),
+        fromSheet.TranslateToAsync(0, Root.Height, SheetMs, Easing.CubicIn)
+    };
+            if (fadeScrims)
+            {
+                moves.Add(fromScrim.FadeToAsync(0, SheetMs));
+                moves.Add(toScrim.FadeToAsync(1, SheetMs));
+            }
+            await Task.WhenAll(moves);
         }
 
         if (_sheetGen[fromHost] == fromGen)      // not reopened meanwhile
@@ -64,6 +74,7 @@ public partial class MainPage
         {
             toSheet.TranslationY = 0;
             toScrim.Opacity = 1;
+            toSheet.InputTransparent = false;
         }
 
         ApplyWindowBackground();

@@ -83,22 +83,19 @@
                     StrokeShape="RoundRectangle 28">
                 <Grid>
                     <ContentView x:Name="WidgetContent"/>
-                    <HorizontalStackLayout x:Name="WidgetDots"
-                                           Spacing="4"
-                                           HorizontalOptions="Center"
-                                           VerticalOptions="End"
-                                           Margin="0,0,0,6"/>
+                    <Border x:Name="WidgetDotsPill"
+                            IsVisible="False"
+                            BackgroundColor="#80000000"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            Padding="9,5"
+                            HorizontalOptions="Center"
+                            VerticalOptions="End"
+                            Margin="0,0,0,8">
+                        <HorizontalStackLayout x:Name="WidgetDots"
+                                Spacing="5"/>
+                    </Border>
                 </Grid>
-                <Border.GestureRecognizers>
-                    <SwipeGestureRecognizer Direction="Left"
-                                            Swiped="OnWidgetSwiped"/>
-                    <SwipeGestureRecognizer Direction="Right"
-                                            Swiped="OnWidgetSwiped"/>
-                    <SwipeGestureRecognizer Direction="Up"
-                                            Swiped="OnWidgetSwiped"/>
-                    <SwipeGestureRecognizer Direction="Down"
-                                            Swiped="OnWidgetSwiped"/>
-                </Border.GestureRecognizers>
             </Border>
 
             <Button x:Name="SetDefaultButton"
@@ -676,9 +673,9 @@
                     </Grid>
 
                     <ScrollView Grid.Row="2"
-                            x:Name="WallpaperScroll">
+                                x:Name="WallpaperScroll">
                         <VerticalStackLayout x:Name="WallpaperList"
-                                Padding="0,4,0,24"/>
+                                             Padding="0,4,0,24"/>
                     </ScrollView>
 
                     <Grid Grid.Row="3"

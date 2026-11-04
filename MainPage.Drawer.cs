@@ -412,7 +412,13 @@ public partial class MainPage
             _ = CloseSheet(WallpaperHost, WallpaperSheet, WallpaperScrim);
             return true;
         }
-
+        
+        if (WallpaperHost.IsVisible)
+        {
+            EndWallpaperPreview();
+            _ = CloseSheet(WallpaperHost, WallpaperSheet, WallpaperScrim);
+            return true;
+        }
         if (EditorHost.IsVisible)
         {
             CommitEditor();
@@ -489,7 +495,7 @@ public partial class MainPage
         var density = bar.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
         return Math.Max(0, restingBottom - frame.Bottom) / density;
 #else
-            return 0;
+        return 0;
 #endif
     }
     private Catalog EnsureDrawerCatalog() => _drawerCatalog ??=
@@ -709,6 +715,6 @@ public partial class MainPage
         catch { }
     }
 #else
-private void HookFavReorder() { }
+    private void HookFavReorder() { }
 #endif
 }

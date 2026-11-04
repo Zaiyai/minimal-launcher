@@ -46,22 +46,44 @@ public partial class MainPage
             : Enumerable.Empty<string>();
 
     // Colour used for the window behind the page (status / navigation bar strips).
+    private bool _choosing;   // wallpaper sheet open: preview undimmed
+    private bool _dimming;    // slider touched this visit: preview dimmed
+
+    private double EffectiveDim => _wallpaperId == "ink" || (_choosing && !_dimming) ? 0 : _wallpaperDim;
+
+    // Colour used for the window behind the page (status / navigation bar strips).
     private Color WindowBaseColor() =>
-    _wallpaperId != "ink" && Presets.FirstOrDefault(p => p.Id == _wallpaperId) is { } p
-        ? Darken(p.Base, _wallpaperDim)
-        : ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
+        _wallpaperId != "ink" && Presets.FirstOrDefault(p => p.Id == _wallpaperId) is { } p
+            ? Darken(p.Base, EffectiveDim)
+            : ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
 
     private static Color Darken(Color c, double amount) =>
         new((float)(c.Red * (1 - amount)), (float)(c.Green * (1 - amount)), (float)(c.Blue * (1 - amount)));
 
-    // Ink is just the Theme colour, so only real wallpapers get dimmed.
-    private void ApplyDim() => WallpaperDim.Opacity = _wallpaperId == "ink" ? 0 : _wallpaperDim;
+    private void ApplyDim(bool animate = false)
+    {
+        WallpaperDim.CancelAnimations();
+        if (animate && !LauncherSettings.ReduceMotion)
+            _ = WallpaperDim.FadeToAsync(EffectiveDim, 250);
+        else
+            WallpaperDim.Opacity = EffectiveDim;
+    }
+
+    private void EndWallpaperPreview()
+    {
+        _choosing = false;
+        LauncherSettings.WallpaperDim = _wallpaperDim;
+        ApplyDim(animate: true);
+        ApplyWindowBackground();
+    }
+
     // Ink shows the Theme colour; everything else paints the layer.
-    private void ApplyWallpaper()
+    private void ApplyWallpaper(bool animate = false)
     {
         WallpaperLayer.Background = null;
         WallpaperImage.Source = null;
         WallpaperImage.IsVisible = false;
+
 
         if (_wallpaperId.StartsWith("photo:"))
         {
@@ -69,6 +91,7 @@ public partial class MainPage
             if (File.Exists(path))
             {
                 WallpaperImage.Source = ImageSource.FromFile(path);
+                WallpaperImage.Source = ImageSource.FromStream(() => File.OpenRead(path));
                 WallpaperImage.IsVisible = true;
             }
             else
@@ -80,7 +103,20 @@ public partial class MainPage
         {
             WallpaperLayer.Background = preset.Brush;
         }
+
         ApplyDim();
+
+        WallpaperLayer.CancelAnimations();
+        if (animate && !LauncherSettings.ReduceMotion)
+        {
+            WallpaperLayer.Opacity = 0.3;
+            _ = WallpaperLayer.FadeToAsync(1, 220);
+        }
+        else
+        {
+            WallpaperLayer.Opacity = 1;
+        }
+
         ApplyWindowBackground();
     }
 
@@ -89,6 +125,9 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void PrepareWallpaper()
     {
+        _choosing = true;
+        _dimming = false;
+        ApplyDim();
         BuildWallpaperList();
 
         _dimSyncing = true;
@@ -112,14 +151,15 @@ public partial class MainPage
             return;
 
         _wallpaperDim = e.NewValue;
+        _dimming = true;
         ApplyDim();   // live preview
     }
 
     private void OnDimDragCompleted(object? sender, EventArgs e)
-{
-    LauncherSettings.WallpaperDim = _wallpaperDim;
-    ApplyWindowBackground();
-}
+    {
+        LauncherSettings.WallpaperDim = _wallpaperDim;
+        ApplyWindowBackground();
+    }
 
     // ------------------------------------------------------------------
     // Cards
@@ -194,6 +234,7 @@ public partial class MainPage
             }
         };
 
+
         var inner = new Grid();
         if (photoPath is not null)
             inner.Add(new Image { Source = ImageSource.FromFile(photoPath), Aspect = Aspect.AspectFill });
@@ -204,6 +245,7 @@ public partial class MainPage
         caption.Margin = new Thickness(10, 0, 0, 10);
         inner.Add(caption);
         inner.Add(check);
+        inner.Add(new Image { Source = ImageSource.FromStream(() => File.OpenRead(photoPath)), Aspect = Aspect.AspectFill });
 
         if (onDelete is not null)
         {
@@ -298,7 +340,7 @@ public partial class MainPage
         Tick();
         _wallpaperId = id;
         Preferences.Default.Set(WallpaperKey, id);
-        ApplyWallpaper();
+        ApplyWallpaper(animate: true);
         PaintWallpaperSelection();
     }
 

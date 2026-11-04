@@ -21,17 +21,25 @@ namespace MinimalLauncher;
     Categories = new[] { Intent.CategoryHome, Intent.CategoryDefault })]
 public class MainActivity : MauiAppCompatActivity
 {
+    // ---- Shared with MainPage ----
     public static float LastDownRawY;
-    public static event Action? FocusGained;   // window focus back, bars re-hidden
-    public static event Action? HomePressed;   // Home pressed while the launcher is already running
+    public static event Action? FocusGained;
+    public static event Action? HomePressed;
+    public static event Action<int, Result, Intent?>? ActivityResultReceived;
 
-    public static event Action<int, Android.App.Result, Android.Content.Intent?>? ActivityResultReceived;
+    // Widget stack swipe
+    public static Android.Views.View? SwipeArea;
+    public static Func<bool>? SwipeEnabled;
+    public static event Action<float>? SwipeMoved;          // dx in dp
+    public static event Action<float, float>? SwipeEnded;   // dx in dp, velocity in dp/s
 
-    protected override void OnActivityResult(int requestCode, Android.App.Result resultCode, Android.Content.Intent? data)
-    {
-        base.OnActivityResult(requestCode, resultCode, data);
-        ActivityResultReceived?.Invoke(requestCode, resultCode, data);
-    }
+    // Horizontal carousels inside sheets
+    public static readonly List<Android.Views.View> HScrollers = new();
+
+    private Android.Views.View? _activeH;
+    private float _hDownX, _hDownY;
+    private bool _swipeCandidate, _swiping;
+    private VelocityTracker? _vt;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -42,12 +50,7 @@ public class MainActivity : MauiAppCompatActivity
             return;
 
         window.SetBackgroundDrawable(
-            new Android.Graphics.Drawables.ColorDrawable(Android.Graphics.Color.ParseColor("#121212")));
-
-        // Same edge-to-edge behavior on every API level; the page measures the real insets itself.
-        WindowCompat.SetDecorFitsSystemWindows(window, false);
-        window.SetBackgroundDrawable(
-    new Android.Graphics.Drawables.ColorDrawable(Android.Graphics.Color.ParseColor("#121212")));
+            new Android.Graphics.Drawables.ColorDrawable(Android.Graphics.Color.ParseColor("#000000")));
 
         WindowCompat.SetDecorFitsSystemWindows(window, false);
 
@@ -57,7 +60,6 @@ public class MainActivity : MauiAppCompatActivity
 #pragma warning restore CA1422
         if (OperatingSystem.IsAndroidVersionAtLeast(29))
             window.NavigationBarContrastEnforced = false;
-
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -65,6 +67,12 @@ public class MainActivity : MauiAppCompatActivity
         base.OnNewIntent(intent);
         if (intent?.HasCategory(Intent.CategoryHome) == true)
             HomePressed?.Invoke();
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        ActivityResultReceived?.Invoke(requestCode, resultCode, data);
     }
 
     public override void OnWindowFocusChanged(bool hasFocus)
@@ -92,7 +100,7 @@ public class MainActivity : MauiAppCompatActivity
             if (attrs.LayoutInDisplayCutoutMode != mode)
             {
                 attrs.LayoutInDisplayCutoutMode = mode;
-                window.Attributes = attrs;   // must be set back to take effect
+                window.Attributes = attrs;
             }
         }
 
@@ -101,15 +109,119 @@ public class MainActivity : MauiAppCompatActivity
             return;
 
         controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
-        controller.AppearanceLightStatusBars = false;       // light icons on the dark background
+        controller.AppearanceLightStatusBars = false;
         controller.AppearanceLightNavigationBars = false;
         controller.Hide(WindowInsetsCompat.Type.StatusBars());
     }
 
+    private static bool Inside(Android.Views.View v, float x, float y)
+    {
+        var loc = new int[2];
+        v.GetLocationOnScreen(loc);
+        return x >= loc[0] && x <= loc[0] + v.Width && y >= loc[1] && y <= loc[1] + v.Height;
+    }
+
     public override bool DispatchTouchEvent(MotionEvent? e)
     {
-        if (e?.ActionMasked == MotionEventActions.Down)
-            LastDownRawY = e.RawY;
+        if (e is null)
+            return base.DispatchTouchEvent(e);
+
+        var density = Resources?.DisplayMetrics?.Density ?? 1f;
+
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Down:
+                LastDownRawY = e.RawY;
+                _hDownX = e.RawX;
+                _hDownY = e.RawY;
+                _activeH = HScrollers.FirstOrDefault(v => v.IsAttachedToWindow && v.IsShown && Inside(v, e.RawX, e.RawY));
+
+                _swiping = false;
+                _swipeCandidate = SwipeEnabled?.Invoke() == true
+                                  && SwipeArea is { IsShown: true } area
+                                  && Inside(area, e.RawX, e.RawY);
+                _vt?.Recycle();
+                _vt = null;
+                if (_swipeCandidate)
+                {
+                    _vt = VelocityTracker.Obtain();
+                    _vt?.AddMovement(e);
+                }
+                break;
+
+            case MotionEventActions.Move:
+                if (_activeH is not null)
+                {
+                    var hx = Math.Abs(e.RawX - _hDownX);
+                    var hy = Math.Abs(e.RawY - _hDownY);
+                    var hslop = ViewConfiguration.Get(this)?.ScaledTouchSlop ?? 16;
+                    if (hx > hslop && hx > hy)
+                        _activeH.Parent?.RequestDisallowInterceptTouchEvent(true);
+                }
+
+                if (_swipeCandidate)
+                {
+                    _vt?.AddMovement(e);
+                    var dx = e.RawX - _hDownX;
+                    var dy = e.RawY - _hDownY;
+
+                    if (!_swiping)
+                    {
+                        var slop = ViewConfiguration.Get(this)?.ScaledTouchSlop ?? 16;
+                        if (Math.Abs(dx) > slop && Math.Abs(dx) > Math.Abs(dy) * 1.2f)
+                        {
+                            _swiping = true;
+
+                            // The widget under the finger gets a cancel, then we own the rest of the gesture.
+                            if (MotionEvent.Obtain(e) is { } cancel)
+                            {
+                                cancel.Action = MotionEventActions.Cancel;
+                                base.DispatchTouchEvent(cancel);
+                                cancel.Recycle();
+                            }
+                        }
+                        else if (Math.Abs(dy) > slop)
+                        {
+                            _swipeCandidate = false;   // vertical drag: let the widget scroll
+                        }
+                    }
+
+                    if (_swiping)
+                    {
+                        SwipeMoved?.Invoke(dx / density);
+                        return true;
+                    }
+                }
+                break;
+
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                _activeH?.Parent?.RequestDisallowInterceptTouchEvent(false);
+                _activeH = null;
+
+                if (_swiping)
+                {
+                    _vt?.AddMovement(e);
+                    _vt?.ComputeCurrentVelocity(1000);
+                    var dx = (e.RawX - _hDownX) / density;
+                    var vx = (_vt?.XVelocity ?? 0) / density;
+                    var released = e.ActionMasked == MotionEventActions.Up;
+
+                    _swiping = false;
+                    _swipeCandidate = false;
+                    _vt?.Recycle();
+                    _vt = null;
+
+                    SwipeEnded?.Invoke(released ? dx : 0, released ? vx : 0);
+                    return true;
+                }
+
+                _swipeCandidate = false;
+                _vt?.Recycle();
+                _vt = null;
+                break;
+        }
+
         return base.DispatchTouchEvent(e);
     }
 }

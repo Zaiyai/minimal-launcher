@@ -139,6 +139,7 @@ public partial class MainPage : ContentPage
         LoadFavorites();
         LoadWidgetStack();
         InitSettings();
+        WidgetStack.HandlerChanged += (_, _) => HookWidgetSwipe();
         ApplyWallpaper();
         EdgeZone.HandlerChanged += (_, _) => HookEdgeTouch();
         UpdateDateTime();
@@ -148,6 +149,10 @@ public partial class MainPage : ContentPage
         MainActivity.FocusGained += OnActivityFocus;
         MainActivity.HomePressed -= OnActivityHome;
         MainActivity.HomePressed += OnActivityHome;
+        MainActivity.SwipeMoved -= OnWidgetSwipeMoved;
+        MainActivity.SwipeMoved += OnWidgetSwipeMoved;
+        MainActivity.SwipeEnded -= OnWidgetSwipeEnded;
+        MainActivity.SwipeEnded += OnWidgetSwipeEnded;
 #endif
 
         Root.SizeChanged += (_, _) =>

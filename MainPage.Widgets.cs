@@ -77,6 +77,7 @@ public partial class MainPage
     {
         var n = _widgetStack.Count;
         WidgetStack.IsVisible = n > 0;
+        WidgetDotsPill.IsVisible = n > 1;
         if (n == 0)
         {
             WidgetContent.Content = null;
@@ -96,11 +97,10 @@ public partial class MainPage
             var target = i;
             var dot = new BoxView
             {
-                WidthRequest = i == _widgetPage ? 14 : 5,
-                HeightRequest = 5,
-                CornerRadius = 2.5,
-                Color = Color.FromArgb(i == _widgetPage ? "#FFFFFF" : "#55FFFFFF"),
-                Margin = new Thickness(0, 6)
+                WidthRequest = i == _widgetPage ? 14 : 6,
+                HeightRequest = 6,
+                CornerRadius = 3,
+                Color = Color.FromArgb(i == _widgetPage ? "#FFFFFF" : "#99FFFFFF")
             };
             dot.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => ShowWidgetPage(target)) });
             WidgetDots.Add(dot);
@@ -212,6 +212,8 @@ public partial class MainPage
     private void OnWidgetScrimTapped(object? sender, TappedEventArgs e) => CloseOverlays();
     private void OnWidgetPan(object? sender, PanUpdatedEventArgs e) =>
         PanSheet(WidgetSheet, WidgetScrim, e, () => CloseOverlays());
+
+
 
     // "1 · Weather  −" chips: tap one to remove it from the stack.
     private void RebuildStackChips()
@@ -374,6 +376,62 @@ public partial class MainPage
         TextColor = Color.FromArgb(color)
     };
 
+    private bool AnySheetOpen =>
+    DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible ||
+    WidgetHost.IsVisible || WallpaperHost.IsVisible || IntroHost.IsVisible;
+
+    private void OnWidgetSwipeMoved(float dx)
+    {
+        WidgetContent.CancelAnimations();
+        WidgetContent.TranslationX = dx * 0.7;   // the card follows the finger, slightly damped
+    }
+
+    private async void OnWidgetSwipeEnded(float dx, float vx)
+    {
+        var go = _widgetStack.Count > 1 && (Math.Abs(dx) > 60 || Math.Abs(vx) > 600);
+        WidgetContent.CancelAnimations();
+
+        if (!go)
+        {
+            if (LauncherSettings.ReduceMotion)
+                WidgetContent.TranslationX = 0;
+            else
+                await WidgetContent.TranslateToAsync(0, 0, 140, Easing.CubicOut);
+            return;
+        }
+
+        Tick();
+        var next = dx < 0;                         // swipe left = next card
+        var off = next ? -WidgetSize * 0.4 : WidgetSize * 0.4;
+
+        if (!LauncherSettings.ReduceMotion)
+            await Task.WhenAll(WidgetContent.TranslateToAsync(off, 0, 110, Easing.CubicIn),
+                               WidgetContent.FadeToAsync(0, 110));
+
+        ShowWidgetPage(_widgetPage + (next ? 1 : -1));
+        WidgetContent.TranslationX = -off;
+
+        if (LauncherSettings.ReduceMotion)
+        {
+            WidgetContent.TranslationX = 0;
+            WidgetContent.Opacity = 1;
+        }
+        else
+        {
+            await Task.WhenAll(WidgetContent.TranslateToAsync(0, 0, 140, Easing.CubicOut),
+                               WidgetContent.FadeToAsync(1, 140));
+        }
+    }
+
+    private void HookWidgetSwipe()
+    {
+#if ANDROID
+    if (WidgetStack.Handler?.PlatformView is Android.Views.View v)
+        MainActivity.SwipeArea = v;
+    MainActivity.SwipeEnabled = () => _widgetStack.Count > 1 && !AnySheetOpen;
+#endif
+    }
+
     // ------------------------------------------------------------------
     // Built-in widgets
     // Weather, Music and Fitness are placeholder UIs with sample data.
@@ -498,14 +556,35 @@ public partial class MainPage
     private static int Cells(double dp) => (int)Math.Ceiling((dp + 30) / 70.0 - 0.05);
 
     // Strict: the widget's default size must be exactly 4×4.
-    private static bool Is4x4(Android.Appwidget.AppWidgetProviderInfo p, float density)
-    {
-        if (OperatingSystem.IsAndroidVersionAtLeast(31) && p.TargetCellWidth > 0 && p.TargetCellHeight > 0)
-            return p.TargetCellWidth == 4 && p.TargetCellHeight == 4;
+    private static (int Min, int Max) CellRange(int defaultPx, int minResizePx, int maxResizePx, bool resizable, float density)
+{
+    var def = Cells(defaultPx / density);
+    if (!resizable)
+        return (def, def);
 
-        // MinWidth / MinHeight are in pixels, so convert to dp first.
-        return Cells(p.MinWidth / density) == 4 && Cells(p.MinHeight / density) == 4;
+    var min = minResizePx > 0 && minResizePx < defaultPx ? Cells(minResizePx / density) : def;
+    var max = maxResizePx > 0 ? Cells(maxResizePx / density) : int.MaxValue;   // 0 = no limit
+    return (Math.Min(min, def), Math.Max(max, def));
+}
+
+// True when 4×4 sits inside the range the widget can be sized to.
+private static bool FitsFourByFour(Android.Appwidget.AppWidgetProviderInfo p, float density)
+{
+    var mode = (int)p.ResizeMode;
+    var canH = (mode & 1) != 0;
+    var canV = (mode & 2) != 0;
+
+    int maxW = 0, maxH = 0;
+    if (OperatingSystem.IsAndroidVersionAtLeast(31))
+    {
+        maxW = p.MaxResizeWidth;
+        maxH = p.MaxResizeHeight;
     }
+
+    var w = CellRange(p.MinWidth, p.MinResizeWidth, maxW, canH, density);
+    var h = CellRange(p.MinHeight, p.MinResizeHeight, maxH, canV, density);
+    return w.Min <= 4 && 4 <= w.Max && h.Min <= 4 && 4 <= h.Max;
+}
 
     private static List<WidgetOption> QueryWidgetOptions(Android.Appwidget.AppWidgetManager mgr, List<AppEntry> apps)
     {
@@ -520,10 +599,10 @@ public partial class MainPage
 
         foreach (var g in providers
             .Where(p => p.Provider?.PackageName is { } name && name != self
-                        && ((int)p.WidgetCategory & 1) != 0 && Is4x4(p, density))
+                        && ((int)p.WidgetCategory & 1) != 0 && FitsFourByFour(p, density))
             .GroupBy(p => p.Provider!.PackageName!))
         {
-            var info = g.First();
+            var info = g.OrderBy(p => Math.Abs(Cells(p.MinWidth / density) - 4) + Math.Abs(Cells(p.MinHeight / density) - 4)).First();
             var app = apps.FirstOrDefault(a => a.PackageName == g.Key)
                       ?? new AppEntry(info.LoadLabel(pm) ?? g.Key, g.Key, string.Empty, null);
             result.Add(new WidgetOption(app, info));
