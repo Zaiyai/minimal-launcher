@@ -1,6 +1,6 @@
 ﻿using Foundation;
 
-namespace MauiTestApp;
+namespace MinimalLauncher;
 
 [Register("AppDelegate")]
 public class AppDelegate : MauiUIApplicationDelegate

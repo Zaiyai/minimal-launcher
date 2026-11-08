@@ -1,7 +1,7 @@
 ﻿using ObjCRuntime;
 using UIKit;
 
-namespace MauiTestApp;
+namespace MinimalLauncher;
 
 public class Program
 {

@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 
-namespace MauiTestApp;
+namespace MinimalLauncher;
 
 public partial class App : Application
 {

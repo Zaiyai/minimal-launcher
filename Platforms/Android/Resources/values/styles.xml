@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<resources>
+    <style name="LauncherSplash" parent="Maui.SplashTheme">
+        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowIsTranslucent">false</item>
+    </style>
+</resources>

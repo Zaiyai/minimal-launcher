@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 
-namespace MauiTestApp;
+namespace MinimalLauncher;
 
 public static class MauiProgram
 {
@@ -11,9 +11,16 @@ public static class MauiProgram
 			.UseMauiApp<App>()
 			.ConfigureFonts(fonts =>
 			{
-				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+				fonts.AddFont("Roboto-Thin.ttf", "RobotoThin");
+				fonts.AddFont("JetBrainsMono-Regular.ttf", "JetBrainsMonoRegular");
+				fonts.AddFont("JetBrainsMono-Bold.ttf", "JetBrainsMonoBold");
 			});
+		builder.ConfigureMauiHandlers(handlers =>
+	{
+#if ANDROID
+    handlers.AddHandler<NativeWidgetView, NativeWidgetHandler>();
+#endif
+	});
 
 #if DEBUG
 		builder.Logging.AddDebug();
