@@ -9,6 +9,7 @@ internal static class LauncherSettings
         ["center_fraction"] = 0.63,
         ["roll_speed"] = 1.0,
         ["friction"] = 0.5,
+        ["show_status_bar"] = true,
         ["nav_mode"] = 1,            // 0 = 3-button, 1 = gestures, 2 = wide
         ["ColumnPlacement"] = "Follow thumb",           // 0 = fixed, 1 = follow thumb
         ["LeftHandedMode"] = false,
@@ -49,6 +50,13 @@ internal static class LauncherSettings
         Cache.Clear();
     }
 
+    public static void NoteLaunch()
+    {
+        LaunchCount = Preferences.Default.Get("launch_count", 0) + 1;
+        Preferences.Default.Set("launch_count", LaunchCount);
+        Console.WriteLine($"[prefs] launch #{LaunchCount}, favorites stored: {Preferences.Default.ContainsKey("favorites")}");
+    }
+
     public static double WallpaperDim { get => Get<double>("wallpaper_dim"); set => Set("wallpaper_dim", value); }
     public static double HoldTolerance { get => Get<double>("hold_tolerance"); set => Set("hold_tolerance", value); }
     public static int VisibleApps { get => Get<int>("visible_apps"); set => Set("visible_apps", value); }
@@ -58,6 +66,11 @@ internal static class LauncherSettings
     public static int NavMode { get => Get<int>("nav_mode"); set => Set("nav_mode", value); }
     public static string ColumnPlacement { get => Get<string>("ColumnPlacement"); set => Set("ColumnPlacement", value); }
     public static bool FollowThumb => ColumnPlacement == "Follow thumb";
+
+    public static bool ShowStatusBar { get => Get<bool>("show_status_bar"); set => Set("show_status_bar", value); }
+
+    public static int LaunchCount { get; private set; }
+
 
     public static bool LeftHandedMode { get => Get<bool>("LeftHandedMode"); set => Set("LeftHandedMode", value); }
 

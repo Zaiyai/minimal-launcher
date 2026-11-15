@@ -41,6 +41,7 @@ public partial class MainPage
     {
         BackgroundColor = ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
         ApplyWindowBackground();
+        ApplyStatusBar();
 
         var accent = Accent;
         foreach (var slot in _slots)
@@ -139,6 +140,7 @@ public partial class MainPage
                 i => { LauncherSettings.Accent = i; SyncSettingsUi(); },
                 AccentColors)),
             ToggleRow("Show date", () => LauncherSettings.ShowDate, v => LauncherSettings.ShowDate = v),
+            ToggleRow("Show status bar", () => LauncherSettings.ShowStatusBar, v => LauncherSettings.ShowStatusBar = v),
             ToggleRow("Reduce motion", () => LauncherSettings.ReduceMotion, v => LauncherSettings.ReduceMotion = v));
 
         Section("HELP",
@@ -202,7 +204,13 @@ public partial class MainPage
         TextColor = Colors.White,
         VerticalOptions = LayoutOptions.Center
     };
-
+    private void ApplyStatusBar()
+    {
+#if ANDROID
+        (Platform.CurrentActivity as MainActivity)?.ApplyStatusBar();
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(300), RemeasureInsets);   // recompute clock/gear padding
+#endif
+    }
     private static Label Hint(string text) => new()
     {
         Text = text,
@@ -366,6 +374,8 @@ public partial class MainPage
 
         return TwoCol(CreateTitle(title), toggle);
     }
+
+
 
     private static Button ActionButton(string text, EventHandler onClick)
     {
