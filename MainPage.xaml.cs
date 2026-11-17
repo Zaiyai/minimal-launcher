@@ -143,6 +143,7 @@ public partial class MainPage : ContentPage
         ApplyWallpaper();
         EdgeZone.HandlerChanged += (_, _) => HookEdgeTouch();
         UpdateDateTime();
+        LauncherSettings.NoteLaunch();
 
 #if ANDROID
         MainActivity.FocusGained -= OnActivityFocus;
@@ -153,6 +154,10 @@ public partial class MainPage : ContentPage
         MainActivity.SwipeMoved += OnWidgetSwipeMoved;
         MainActivity.SwipeEnded -= OnWidgetSwipeEnded;
         MainActivity.SwipeEnded += OnWidgetSwipeEnded;
+        MainActivity.ActivityStarted -= OnActivityStarted;
+        MainActivity.ActivityStarted += OnActivityStarted;
+        MainActivity.ActivityStopped -= OnActivityStopped;
+        MainActivity.ActivityStopped += OnActivityStopped;
 #endif
 
         Root.SizeChanged += (_, _) =>

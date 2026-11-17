@@ -42,20 +42,15 @@ public partial class MainPage
     private void StartWidgets()
     {
 #if ANDROID
-        EnsureWidgetHost();
-        try { _widgetHost!.StartListening(); } catch { }
+    StartHostListening();
+    PruneDeadWidgets();
 #endif
         ShowWidgetPage(_widgetPage);
         StartLiveData();
     }
 
-    private void StopWidgets()
-    {
-#if ANDROID
-        try { _widgetHost?.StopListening(); } catch { }
-#endif
-        StopLiveData();
-    }
+
+    private void StopWidgets() => StopLiveData();
 
     private static (int Id, string Pkg, string Label) ParseNative(string entry)
     {
@@ -133,32 +128,37 @@ public partial class MainPage
     {
         var host = new NativeWidgetView { WidthRequest = WidgetSize, HeightRequest = WidgetSize };
 #if ANDROID
-        var (id, _, _) = ParseNative(entry);
-        if (id >= 0)
+    var (id, _, _) = ParseNative(entry);
+    if (id >= 0)
+    {
+        StartHostListening();   // must be listening before the view exists
+        var info = _widgetMgr!.GetAppWidgetInfo(id);
+        var ctx = Platform.CurrentActivity ?? (Android.Content.Context)Android.App.Application.Context;
+
+        if (info is not null && _widgetHost!.CreateView(ctx, id, info) is { } hv)
         {
-            EnsureWidgetHost();
-            var info = _widgetMgr!.GetAppWidgetInfo(id);
-            if (info is not null && _widgetHost!.CreateView(Android.App.Application.Context, id, info) is { } hv)
+            SetWidgetOptions(id);
+
+            var size = (int)WidgetSize;
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
             {
-                var size = (int)WidgetSize;
-                if (OperatingSystem.IsAndroidVersionAtLeast(31))
-                {
-                    hv.UpdateAppWidgetSize(new Android.OS.Bundle(),
-                        new List<Android.Util.SizeF> { new Android.Util.SizeF(size, size) });
-                }
-                else
-                {
-#pragma warning disable CA1422
-                    hv.UpdateAppWidgetSize(null, size, size, size, size);
-#pragma warning restore CA1422
-                }
-                host.Native = hv;
+                hv.UpdateAppWidgetSize(new Android.OS.Bundle(),
+                    new List<Android.Util.SizeF> { new Android.Util.SizeF(size, size) });
             }
+            else
+            {
+#pragma warning disable CA1422
+                hv.UpdateAppWidgetSize(null, size, size, size, size);
+#pragma warning restore CA1422
+            }
+
+            host.Native = hv;
+            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(400), () => NudgeProvider(id));
         }
+    }
 #endif
         return host;
     }
-
     // ------------------------------------------------------------------
     // Add / remove
     // ------------------------------------------------------------------
@@ -550,6 +550,9 @@ public partial class MainPage
     private Android.Appwidget.AppWidgetManager? _widgetMgr;
     private int _pendingWidgetId = -1;
 
+    private bool _hostListening;
+
+
     private sealed record WidgetOption(AppEntry App, Android.Appwidget.AppWidgetProviderInfo Info);
 
     // Android sizes: n cells = 70n - 30 dp. The small tolerance absorbs px rounding (250dp can read as 250.1).
@@ -565,6 +568,84 @@ public partial class MainPage
     var min = minResizePx > 0 && minResizePx < defaultPx ? Cells(minResizePx / density) : def;
     var max = maxResizePx > 0 ? Cells(maxResizePx / density) : int.MaxValue;   // 0 = no limit
     return (Math.Min(min, def), Math.Max(max, def));
+}
+
+private void StartHostListening()
+{
+    EnsureWidgetHost();
+    if (_hostListening)
+        return;
+
+    try { _widgetHost!.StartListening(); _hostListening = true; } catch { }
+}
+
+private void StopHostListening()
+{
+    if (!_hostListening)
+        return;
+
+    try { _widgetHost?.StopListening(); } catch { }
+    _hostListening = false;
+}
+
+private void OnActivityStarted() => Dispatcher.Dispatch(() =>
+{
+    StartHostListening();
+    foreach (var e in _widgetStack.Where(e => e.StartsWith("native:")))
+        NudgeProvider(ParseNative(e).Id);
+});
+
+private void OnActivityStopped() => Dispatcher.Dispatch(StopHostListening);
+
+// Entries whose widget id no longer exists (app uninstalled, data cleared) would stay blank forever.
+private void PruneDeadWidgets()
+{
+    EnsureWidgetHost();
+    var dead = _widgetStack
+        .Where(e => e.StartsWith("native:"))
+        .Where(e => ParseNative(e).Id < 0 || _widgetMgr!.GetAppWidgetInfo(ParseNative(e).Id) is null)
+        .ToList();
+
+    if (dead.Count == 0)
+        return;
+
+    foreach (var e in dead)
+    {
+        _widgetStack.Remove(e);
+        _widgetViews.Remove(e);
+    }
+    SaveWidgetStack();
+}
+
+private void SetWidgetOptions(int id)
+{
+    try
+    {
+        var o = new Android.OS.Bundle();
+        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMinWidth, (int)WidgetSize);
+        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMinHeight, (int)WidgetSize);
+        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMaxWidth, (int)WidgetSize);
+        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMaxHeight, (int)WidgetSize);
+        _widgetMgr?.UpdateAppWidgetOptions(id, o);
+    }
+    catch { }
+}
+
+// Asks the widget's app to push a fresh update to this host.
+private void NudgeProvider(int id)
+{
+    try
+    {
+        var info = _widgetMgr?.GetAppWidgetInfo(id);
+        if (info?.Provider is null)
+            return;
+
+        var intent = new Android.Content.Intent(Android.Appwidget.AppWidgetManager.ActionAppwidgetUpdate);
+        intent.SetComponent(info.Provider);
+        intent.PutExtra(Android.Appwidget.AppWidgetManager.ExtraAppwidgetIds, new[] { id });
+        Android.App.Application.Context.SendBroadcast(intent);
+    }
+    catch { }
 }
 
 // True when 4×4 sits inside the range the widget can be sized to.
@@ -690,7 +771,7 @@ private static bool FitsFourByFour(Android.Appwidget.AppWidgetProviderInfo p, fl
                     ?? info?.LoadLabel(Android.App.Application.Context.PackageManager)
                     ?? "Widget";
         label = label.Replace('|', ' ');
-
+        SetWidgetOptions(id);
         _widgetStack.Add($"native:{id}|{pkg}|{label}");
         CommitWidgets(_widgetStack.Count - 1);
     }

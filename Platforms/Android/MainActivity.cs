@@ -41,6 +41,9 @@ public class MainActivity : MauiAppCompatActivity
     private bool _swipeCandidate, _swiping;
     private VelocityTracker? _vt;
 
+    public static event Action? ActivityStarted;
+    public static event Action? ActivityStopped;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -81,38 +84,42 @@ public class MainActivity : MauiAppCompatActivity
         if (!hasFocus)
             return;
 
-        HideStatusBar();
+        ApplyStatusBar();
         FocusGained?.Invoke();
     }
 
-    private void HideStatusBar()
+    public void ApplyStatusBar()
+{
+    var window = Window;
+    if (window is null)
+        return;
+
+    if (OperatingSystem.IsAndroidVersionAtLeast(28) && window.Attributes is { } attrs)
     {
-        var window = Window;
-        if (window is null)
-            return;
+        var mode = OperatingSystem.IsAndroidVersionAtLeast(30)
+            ? LayoutInDisplayCutoutMode.Always
+            : LayoutInDisplayCutoutMode.ShortEdges;
 
-        if (OperatingSystem.IsAndroidVersionAtLeast(28) && window.Attributes is { } attrs)
+        if (attrs.LayoutInDisplayCutoutMode != mode)
         {
-            var mode = OperatingSystem.IsAndroidVersionAtLeast(30)
-                ? LayoutInDisplayCutoutMode.Always
-                : LayoutInDisplayCutoutMode.ShortEdges;
-
-            if (attrs.LayoutInDisplayCutoutMode != mode)
-            {
-                attrs.LayoutInDisplayCutoutMode = mode;
-                window.Attributes = attrs;
-            }
+            attrs.LayoutInDisplayCutoutMode = mode;
+            window.Attributes = attrs;
         }
-
-        var controller = WindowCompat.GetInsetsController(window, window.DecorView);
-        if (controller is null)
-            return;
-
-        controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
-        controller.AppearanceLightStatusBars = false;
-        controller.AppearanceLightNavigationBars = false;
-        controller.Hide(WindowInsetsCompat.Type.StatusBars());
     }
+
+    var controller = WindowCompat.GetInsetsController(window, window.DecorView);
+    if (controller is null)
+        return;
+
+    controller.SystemBarsBehavior = WindowInsetsControllerCompat.BehaviorShowTransientBarsBySwipe;
+    controller.AppearanceLightStatusBars = false;
+    controller.AppearanceLightNavigationBars = false;
+
+    if (LauncherSettings.ShowStatusBar)
+        controller.Show(WindowInsetsCompat.Type.StatusBars());
+    else
+        controller.Hide(WindowInsetsCompat.Type.StatusBars());
+}
 
     private static bool Inside(Android.Views.View v, float x, float y)
     {
@@ -223,5 +230,17 @@ public class MainActivity : MauiAppCompatActivity
         }
 
         return base.DispatchTouchEvent(e);
+    }
+
+    protected override void OnStart()
+    {
+        base.OnStart();
+        ActivityStarted?.Invoke();
+    }
+
+    protected override void OnStop()
+    {
+        base.OnStop();
+        ActivityStopped?.Invoke();
     }
 }
