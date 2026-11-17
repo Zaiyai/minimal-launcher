@@ -94,7 +94,6 @@ public partial class MainPage
         WallpaperImage.Source = null;
         WallpaperImage.IsVisible = false;
 
-
         if (_wallpaperId.StartsWith("photo:"))
         {
             var path = Path.Combine(WallpaperDir, _wallpaperId[6..]);
@@ -113,6 +112,10 @@ public partial class MainPage
         {
             WallpaperLayer.Background = preset.Brush;
         }
+
+        WallpaperImage.Aspect = _wallpaperId.StartsWith("photo:")
+            ? Aspect.AspectFit
+            : Aspect.AspectFill;
 
         ApplyDim();
 
@@ -408,22 +411,17 @@ public partial class MainPage
         {
             using var source = ABitmapFactory.DecodeFile(photoPath)
                 ?? throw new InvalidOperationException("The selected photo could not be opened.");
-            var sourceAspect = (float)source.Width / source.Height;
-            var targetAspect = (float)width / height;
-            var sourceWidth = source.Width;
-            var sourceHeight = source.Height;
-            if (sourceAspect > targetAspect)
-                sourceWidth = (int)(source.Height * targetAspect);
-            else
-                sourceHeight = (int)(source.Width / targetAspect);
-
-            var sourceRect = new ARect(
-                (source.Width - sourceWidth) / 2,
-                (source.Height - sourceHeight) / 2,
-                (source.Width + sourceWidth) / 2,
-                (source.Height + sourceHeight) / 2);
+            canvas.DrawColor(AColor.Black);
+            var scale = Math.Min((float)width / source.Width, (float)height / source.Height);
+            var drawWidth = (int)(source.Width * scale);
+            var drawHeight = (int)(source.Height * scale);
+            var destination = new ARect(
+                (width - drawWidth) / 2,
+                (height - drawHeight) / 2,
+                (width + drawWidth) / 2,
+                (height + drawHeight) / 2);
             using var photoPaint = new APaint(APaintFlags.FilterBitmap);
-            canvas.DrawBitmap(source, sourceRect, new ARect(0, 0, width, height), photoPaint);
+            canvas.DrawBitmap(source, null, destination, photoPaint);
         }
         else if (stops.Length > 1 && stops.Any(stop => stop.Color != stops[0].Color))
         {
@@ -472,7 +470,10 @@ public partial class MainPage
             canvas.DrawRect(0, 0, width, height, dimPaint);
         }
 
-        manager.SetBitmap(bitmap);
+        if (OperatingSystem.IsAndroidVersionAtLeast(24))
+            manager.SetBitmap(bitmap, null, true, Android.App.WallpaperManagerFlags.System);
+        else
+            manager.SetBitmap(bitmap);
     }
 
     private static int ToAndroidArgb(Color color) =>
