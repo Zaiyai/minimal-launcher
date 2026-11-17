@@ -1,6 +1,16 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 using Path = System.IO.Path;
+#if ANDROID
+using ABitmap = Android.Graphics.Bitmap;
+using ABitmapFactory = Android.Graphics.BitmapFactory;
+using ACanvas = Android.Graphics.Canvas;
+using AColor = Android.Graphics.Color;
+using APaint = Android.Graphics.Paint;
+using APaintFlags = Android.Graphics.PaintFlags;
+using ARect = Android.Graphics.Rect;
+using AWallpaperManager = Android.App.WallpaperManager;
+#endif
 
 namespace MinimalLauncher;
 
@@ -159,6 +169,7 @@ public partial class MainPage
     {
         LauncherSettings.WallpaperDim = _wallpaperDim;
         ApplyWindowBackground();
+        _ = ApplySystemWallpaperWithFeedbackAsync();
     }
 
     // ------------------------------------------------------------------
@@ -245,7 +256,6 @@ public partial class MainPage
         caption.Margin = new Thickness(10, 0, 0, 10);
         inner.Add(caption);
         inner.Add(check);
-        inner.Add(new Image { Source = ImageSource.FromStream(() => File.OpenRead(photoPath)), Aspect = Aspect.AspectFill });
 
         if (onDelete is not null)
         {
@@ -335,14 +345,149 @@ public partial class MainPage
             : Presets.FirstOrDefault(p => p.Id == _wallpaperId)?.Name ?? "Ink";
     }
 
-    private void SelectWallpaper(string id)
+    private async void SelectWallpaper(string id)
     {
         Tick();
         _wallpaperId = id;
         Preferences.Default.Set(WallpaperKey, id);
         ApplyWallpaper(animate: true);
         PaintWallpaperSelection();
+        await ApplySystemWallpaperWithFeedbackAsync();
     }
+
+    private async Task ApplySystemWallpaperWithFeedbackAsync()
+    {
+        try
+        {
+#if ANDROID
+            var photoPath = _wallpaperId.StartsWith("photo:")
+                ? Path.Combine(WallpaperDir, _wallpaperId[6..])
+                : null;
+            var preset = Presets.FirstOrDefault(p => p.Id == _wallpaperId);
+            var stops = preset?.Brush is LinearGradientBrush gradient
+                ? gradient.GradientStops.Select(stop => (stop.Color, (float)stop.Offset)).ToArray()
+                : new[] { (preset?.Base ?? Colors.Black, 0f), (preset?.Base ?? Colors.Black, 1f) };
+            var start = preset?.Brush is LinearGradientBrush linear ? linear.StartPoint : new Point(0, 0);
+            var end = preset?.Brush is LinearGradientBrush diagonal ? diagonal.EndPoint : new Point(1, 1);
+            var dim = _wallpaperId == "ink" ? 0 : _wallpaperDim;
+
+            await Task.Run(() => SetAndroidSystemWallpaper(photoPath, stops, start, end, dim));
+#else
+            await DisplayAlertAsync("System wallpaper", "Changing the system wallpaper is supported on Android only.", "OK");
+#endif
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("Couldn't set wallpaper", ex.Message, "OK");
+        }
+    }
+
+#if ANDROID
+    private static void SetAndroidSystemWallpaper(
+        string? photoPath,
+        (Color Color, float Offset)[] stops,
+        Point start,
+        Point end,
+        double dim)
+    {
+        var context = Android.App.Application.Context;
+        var manager = AWallpaperManager.GetInstance(context)
+            ?? throw new InvalidOperationException("The Android wallpaper service is unavailable.");
+        var metrics = context.Resources?.DisplayMetrics;
+        var width = Math.Max(1, manager.DesiredMinimumWidth > 0
+            ? manager.DesiredMinimumWidth
+            : metrics?.WidthPixels ?? 1);
+        var height = Math.Max(1, manager.DesiredMinimumHeight > 0
+            ? manager.DesiredMinimumHeight
+            : metrics?.HeightPixels ?? 1);
+
+        using var bitmap = ABitmap.CreateBitmap(width, height, ABitmap.Config.Argb8888!);
+        var canvas = new ACanvas(bitmap);
+
+        if (photoPath is not null)
+        {
+            using var source = ABitmapFactory.DecodeFile(photoPath)
+                ?? throw new InvalidOperationException("The selected photo could not be opened.");
+            var sourceAspect = (float)source.Width / source.Height;
+            var targetAspect = (float)width / height;
+            var sourceWidth = source.Width;
+            var sourceHeight = source.Height;
+            if (sourceAspect > targetAspect)
+                sourceWidth = (int)(source.Height * targetAspect);
+            else
+                sourceHeight = (int)(source.Width / targetAspect);
+
+            var sourceRect = new ARect(
+                (source.Width - sourceWidth) / 2,
+                (source.Height - sourceHeight) / 2,
+                (source.Width + sourceWidth) / 2,
+                (source.Height + sourceHeight) / 2);
+            using var photoPaint = new APaint(APaintFlags.FilterBitmap);
+            canvas.DrawBitmap(source, sourceRect, new ARect(0, 0, width, height), photoPaint);
+        }
+        else if (stops.Length > 1 && stops.Any(stop => stop.Color != stops[0].Color))
+        {
+            var startX = (float)(start.X * width);
+            var startY = (float)(start.Y * height);
+            var directionX = (float)(end.X * width) - startX;
+            var directionY = (float)(end.Y * height) - startY;
+            var directionLengthSquared = directionX * directionX + directionY * directionY;
+            var pixels = new int[width * height];
+
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var progress = directionLengthSquared == 0
+                    ? 0
+                    : Math.Clamp(((x - startX) * directionX + (y - startY) * directionY) /
+                                 directionLengthSquared, 0, 1);
+                var index = 0;
+                while (index < stops.Length - 2 && progress > stops[index + 1].Offset)
+                    index++;
+
+                var lower = stops[index];
+                var upper = stops[index + 1];
+                var range = upper.Offset - lower.Offset;
+                var amount = range <= 0 ? 0 : (float)((progress - lower.Offset) / range);
+                var color = new Color(
+                    lower.Color.Red + (upper.Color.Red - lower.Color.Red) * amount,
+                    lower.Color.Green + (upper.Color.Green - lower.Color.Green) * amount,
+                    lower.Color.Blue + (upper.Color.Blue - lower.Color.Blue) * amount);
+                pixels[y * width + x] = ToAndroidArgb(color);
+            }
+
+            bitmap.SetPixels(pixels, 0, width, 0, 0, width, height);
+        }
+        else
+        {
+            canvas.DrawColor(ToAndroidColor(stops[0].Color));
+        }
+
+        if (dim > 0)
+        {
+            using var dimPaint = new APaint
+            {
+                Color = AColor.Argb((int)(Math.Clamp(dim, 0, 1) * 255), 0, 0, 0)
+            };
+            canvas.DrawRect(0, 0, width, height, dimPaint);
+        }
+
+        manager.SetBitmap(bitmap);
+    }
+
+    private static int ToAndroidArgb(Color color) =>
+        unchecked((int)(0xFF000000u |
+            ((uint)(color.Red * 255) << 16) |
+            ((uint)(color.Green * 255) << 8) |
+            (uint)(color.Blue * 255)));
+
+    private static AColor ToAndroidColor(Color color) =>
+        AColor.Argb(
+            255,
+            (int)(color.Red * 255),
+            (int)(color.Green * 255),
+            (int)(color.Blue * 255));
+#endif
 
     // ------------------------------------------------------------------
     // Your photos
@@ -366,18 +511,30 @@ public partial class MainPage
             BuildWallpaperList();
             SelectWallpaper("photo:" + name);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("Couldn't add wallpaper", ex.Message, "OK");
+        }
     }
 
-    private void DeleteWallpaperPhoto(string name)
+    private async void DeleteWallpaperPhoto(string name)
     {
-        try { File.Delete(Path.Combine(WallpaperDir, name)); } catch { }
+        try
+        {
+            File.Delete(Path.Combine(WallpaperDir, name));
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("Couldn't delete photo", ex.Message, "OK");
+            return;
+        }
 
         if (_wallpaperId == "photo:" + name)
         {
             _wallpaperId = "ink";
             Preferences.Default.Set(WallpaperKey, _wallpaperId);
             ApplyWallpaper();
+            await ApplySystemWallpaperWithFeedbackAsync();
         }
         BuildWallpaperList();
     }
