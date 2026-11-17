@@ -13,7 +13,7 @@ Minimal Launcher behaves like a modern home screen launcher, but with a delibera
 - Built-in home widgets for weather, music, notes, and fitness
 - Native Android app-widget support for other installed widgets
 - Wallpaper presets and custom user photos
-- Per-user settings for layout, motion, theme, accent color, edge behavior, and more
+- Per-user settings for layout, motion, theme, accent color, fonts, edge behavior, and more
 
 ## Project goals
 
@@ -31,7 +31,7 @@ The codebase is organized as a .NET MAUI single-project app with Android-focused
 - `MainPage.xaml.cs` - core launcher behavior, app discovery, carousel layout, hold-to-launch logic, and default-launcher handling
 - `MainPage.Drawer.cs` - favorites persistence, app catalog, drawer/search flow, and app launching
 - `MainPage.Edge.cs` - edge-gesture open/close behavior and touch handling
-- `MainPage.Settings.cs` - settings sheet, sliders, toggles, theme/accent logic, and sheet navigation helpers
+- `MainPage.Settings.cs` - settings sheet, sliders, toggles, theme/accent/font selection, and sheet navigation helpers
 - `MainPage.Wallpaper.cs` - wallpaper presets, photo support, dimming, and selection UI
 - `MainPage.Widgets.cs` - widget stack, built-in widgets, and Android app-widget plumbing
 - `MainPage.SheetNav.cs` - sheet transitions and overlay navigation
@@ -63,7 +63,7 @@ Android support also includes a widget host that can ingest other 4x4 app widget
 
 ### Wallpaper and theming
 
-Wallpaper choices include solid colors and a few gradient presets plus user-uploaded photos. The system background and dimming can be tuned live from the settings sheet.
+Wallpaper choices include solid colors and a few gradient presets plus user-uploaded photos. The system background and dimming can be tuned live from the settings sheet. Font choices include bundled families and Android HTTPS-imported TTF/OTF fonts.
 
 ## Platform and build notes
 

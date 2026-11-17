@@ -175,6 +175,8 @@ public partial class MainPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        FontImporter.RegisterSavedFont();
+        ApplyFontFamilyToTree();
         ApplyWindowBackground();
 
         UpdateDateTime();
@@ -381,7 +383,8 @@ public partial class MainPage : ContentPage
             // App name
             var caption = new Label
             {
-                FontFamily = "JetBrainsMonoBold",
+                FontFamily = LauncherSettings.FontFamily,
+                FontAttributes = FontAttributes.Bold,
                 FontSize = 12,
                 CharacterSpacing = 0.5,
                 TextColor = Colors.White,

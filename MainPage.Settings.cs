@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
+using System.Net.Http;
 
 namespace MinimalLauncher;
 
@@ -28,6 +29,8 @@ public partial class MainPage
     private static readonly Color Muted = Color.FromArgb("#8A8A8A");
 
     private readonly List<Action> _settingsSync = new();   // re-read values + accent into the controls
+    private Entry _fontUrlEntry = null!;
+    private Label _fontImportStatus = null!;
 
     private static void Tick()
     {
@@ -143,6 +146,33 @@ public partial class MainPage
             ToggleRow("Show status bar", () => LauncherSettings.ShowStatusBar, v => LauncherSettings.ShowStatusBar = v),
             ToggleRow("Reduce motion", () => LauncherSettings.ReduceMotion, v => LauncherSettings.ReduceMotion = v));
 
+        _fontUrlEntry = new Entry
+        {
+            Placeholder = "https://example.com/font.ttf",
+            PlaceholderColor = Color.FromArgb("#A0A0A0"),
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2C2C2E"),
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 13,
+            Keyboard = Keyboard.Url,
+            ReturnType = ReturnType.Done
+        };
+        _fontImportStatus = new Label
+        {
+            Text = "HTTPS only - TTF or OTF - up to 10 MB",
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 11,
+            TextColor = Muted
+        };
+        Section("TYPEFACE",
+            LabeledRow("Launcher font", Segmented(
+                new[] { "JetBrains Mono", "Open Sans", "Roboto Thin", "Downloaded" },
+                GetSelectedFontIndex,
+                SetSelectedFont)),
+            LabeledRow("Import from HTTPS URL", _fontUrlEntry),
+            ActionButton("Download and use font", OnFontImportClicked),
+            _fontImportStatus);
+
         Section("HELP",
             ActionButton("Replay intro hint", (_, _) => ShowIntro()),
             ActionButton("Reset to defaults", (_, _) =>
@@ -151,12 +181,145 @@ public partial class MainPage
                 _wallpaperDim = LauncherSettings.WallpaperDim;
                 ApplyDim();
                 ApplySettings();
+                ApplyFontFamilyToTree();
                 SyncSettingsUi();
             }));
 
         EdgeZone.SizeChanged += (_, _) => ApplyGestureExclusion();   // exclusion rect follows the edge width
         SyncSettingsUi();
         ApplySettings();
+    }
+
+    private int GetSelectedFontIndex() => LauncherSettings.FontFamily switch
+    {
+        "JetBrainsMonoRegular" => 0,
+        "OpenSansRegular" => 1,
+        "RobotoThin" => 2,
+        _ => 3
+    };
+
+    private void SetSelectedFont(int index)
+    {
+        LauncherSettings.FontFamily = index switch
+        {
+            0 => "JetBrainsMonoRegular",
+            1 => "OpenSansRegular",
+            2 => "RobotoThin",
+            3 when File.Exists(LauncherSettings.ImportedFontPath)
+                && !string.IsNullOrWhiteSpace(LauncherSettings.ImportedFontAlias) => LauncherSettings.ImportedFontAlias,
+            _ => LauncherSettings.FontFamily
+        };
+
+        if (index == 3 && !File.Exists(LauncherSettings.ImportedFontPath))
+            SetFontImportStatus("Download a font before selecting it.", false);
+        else
+            ApplyFontFamilyToTree();
+    }
+
+    private async void OnFontImportClicked(object? sender, EventArgs e)
+    {
+        if (!OperatingSystem.IsAndroid())
+        {
+            SetFontImportStatus("Online font import is currently available on Android.", false);
+            return;
+        }
+
+        var url = _fontUrlEntry.Text?.Trim();
+        if (string.IsNullOrEmpty(url))
+        {
+            SetFontImportStatus("Enter an HTTPS font URL first.", false);
+            return;
+        }
+
+        try
+        {
+            SetFontImportStatus("Downloading font...", true);
+            var (path, alias) = await FontImporter.DownloadAsync(url);
+            FontImporter.Register(path, alias);
+            LauncherSettings.ImportedFontPath = path;
+            LauncherSettings.ImportedFontAlias = alias;
+            LauncherSettings.FontFamily = alias;
+            ApplyFontFamilyToTree();
+            SyncSettingsUi();
+            SetFontImportStatus("Font downloaded and applied.", true);
+        }
+        catch (FontImportException ex)
+        {
+            SetFontImportStatus(ex.Message, false);
+        }
+        catch (HttpRequestException)
+        {
+            SetFontImportStatus("Download failed. Check the URL and your connection.", false);
+        }
+        catch (TaskCanceledException)
+        {
+            SetFontImportStatus("Download timed out. Try again.", false);
+        }
+        catch (IOException)
+        {
+            SetFontImportStatus("The font could not be saved. Check available storage.", false);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetFontImportStatus("The font could not be saved to app storage.", false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetFontImportStatus(ex.Message, false);
+        }
+    }
+
+    private void SetFontImportStatus(string message, bool success)
+    {
+        _fontImportStatus.Text = message;
+        _fontImportStatus.TextColor = success ? Color.FromArgb("#5EE0A0") : Color.FromArgb("#FF8A80");
+    }
+
+    private void ApplyFontFamilyToTree() => ApplyFontFamilyToElement(this, LauncherSettings.FontFamily);
+
+    private static void ApplyFontFamilyToElement(IVisualTreeElement element, string fontFamily)
+    {
+        switch (element)
+        {
+            case Label label:
+                PreserveFontWeight(label.FontFamily, label.FontAttributes, value => label.FontAttributes = value);
+                label.FontFamily = fontFamily;
+                break;
+            case Button button:
+                PreserveFontWeight(button.FontFamily, button.FontAttributes, value => button.FontAttributes = value);
+                button.FontFamily = fontFamily;
+                break;
+            case Entry entry:
+                entry.FontFamily = fontFamily;
+                break;
+            case Editor editor:
+                editor.FontFamily = fontFamily;
+                break;
+            case SearchBar searchBar:
+                searchBar.FontFamily = fontFamily;
+                break;
+            case Picker picker:
+                picker.FontFamily = fontFamily;
+                break;
+            case DatePicker datePicker:
+                datePicker.FontFamily = fontFamily;
+                break;
+            case TimePicker timePicker:
+                timePicker.FontFamily = fontFamily;
+                break;
+            case RadioButton radioButton:
+                radioButton.FontFamily = fontFamily;
+                break;
+        }
+
+        foreach (var child in element.GetVisualChildren())
+            ApplyFontFamilyToElement(child, fontFamily);
+    }
+
+    private static void PreserveFontWeight(string? currentFamily, FontAttributes currentAttributes, Action<FontAttributes> set)
+    {
+        if (currentFamily is "JetBrainsMonoBold" or "OpenSansSemibold")
+            set(currentAttributes | FontAttributes.Bold);
     }
 
     // ------------------------------------------------------------------
@@ -167,7 +330,7 @@ public partial class MainPage
         SettingsList.Add(new Label
         {
             Text = title,
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 11,
             CharacterSpacing = 1.5,
             TextColor = Color.FromArgb("#6C6C70"),
@@ -199,7 +362,7 @@ public partial class MainPage
     private static Label CreateTitle(string text) => new()
     {
         Text = text,
-        FontFamily = "JetBrainsMonoRegular",
+        FontFamily = LauncherSettings.FontFamily,
         FontSize = 14,
         TextColor = Colors.White,
         VerticalOptions = LayoutOptions.Center
@@ -214,7 +377,7 @@ public partial class MainPage
     private static Label Hint(string text) => new()
     {
         Text = text,
-        FontFamily = "JetBrainsMonoRegular",
+        FontFamily = LauncherSettings.FontFamily,
         FontSize = 11,
         TextColor = Color.FromArgb("#6C6C70")
     };
@@ -244,7 +407,7 @@ public partial class MainPage
             var text = new Label
             {
                 Text = labels[i],
-                FontFamily = "JetBrainsMonoRegular",
+                FontFamily = LauncherSettings.FontFamily,
                 FontSize = 13,
                 VerticalOptions = LayoutOptions.Center
             };
@@ -302,7 +465,7 @@ public partial class MainPage
     {
         var value = new Label
         {
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 13,
             TextColor = Muted,
             VerticalOptions = LayoutOptions.Center
@@ -382,7 +545,7 @@ public partial class MainPage
         var button = new Button
         {
             Text = text,
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 13,
             TextColor = Colors.White,
             BackgroundColor = Color.FromArgb("#2C2C2E"),

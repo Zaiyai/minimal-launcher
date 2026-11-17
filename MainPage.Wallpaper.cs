@@ -228,6 +228,7 @@ public partial class MainPage
             {
                 Text = "✓",
                 TextColor = Colors.Black,
+                FontFamily = LauncherSettings.FontFamily,
                 FontSize = 12,
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center
@@ -264,6 +265,7 @@ public partial class MainPage
                 {
                     Text = "×",
                     TextColor = Colors.White,
+                    FontFamily = LauncherSettings.FontFamily,
                     FontSize = 14,
                     HorizontalOptions = LayoutOptions.Center,
                     VerticalOptions = LayoutOptions.Center

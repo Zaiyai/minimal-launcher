@@ -1,4 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
+#if MAUI_DEVFLOW
+using Microsoft.Maui.DevFlow.Agent;
+#endif
 
 namespace MinimalLauncher;
 
@@ -14,7 +17,14 @@ public static class MauiProgram
 				fonts.AddFont("Roboto-Thin.ttf", "RobotoThin");
 				fonts.AddFont("JetBrainsMono-Regular.ttf", "JetBrainsMonoRegular");
 				fonts.AddFont("JetBrainsMono-Bold.ttf", "JetBrainsMonoBold");
+				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
 			});
+
+#if MAUI_DEVFLOW
+		builder.AddMauiDevFlowAgent();
+#endif
+
 		builder.ConfigureMauiHandlers(handlers =>
 	{
 #if ANDROID
