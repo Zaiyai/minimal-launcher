@@ -30,7 +30,6 @@ public partial class MainPage
 
     private readonly List<Action> _settingsSync = new();   // re-read values + accent into the controls
     private readonly Button[] _fontQuickButtons = new Button[2];
-    private Label _fontShopStatus = null!;
     private bool _isDownloadingFont;
 
     private static void Tick()
@@ -219,6 +218,7 @@ public partial class MainPage
 
     private void SelectFontFamily(string family)
     {
+        Tick();
         LauncherSettings.FontFamily = family;
         ApplyFontFamilyToTree();
         UpdateFontQuickButtons();
@@ -242,8 +242,9 @@ public partial class MainPage
 
     private void OpenFontShop()
     {
-        _fontShopStatus.Text = "Choose a font to apply it to the launcher.";
-        _fontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+        Tick();
+        FontShopStatus.Text = "Choose a font to apply it to the launcher.";
+        FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
         BuildFontShop();
         _ = OpenSheet(FontShopHost, FontShopSheet, FontShopScrim);
     }
@@ -408,8 +409,9 @@ public partial class MainPage
         FontShopList.IsEnabled = false;
         button.IsEnabled = false;
         button.Text = "Downloading";
-        _fontShopStatus.Text = $"Downloading {font.Name}...";
-        _fontShopStatus.TextColor = Colors.White;
+        Tick();
+        FontShopStatus.Text = $"Downloading {font.Name}...";
+        FontShopStatus.TextColor = Colors.White;
 
         try
         {
@@ -418,8 +420,9 @@ public partial class MainPage
             LauncherSettings.FontFamily = downloaded.Alias;
             ApplyFontFamilyToTree();
             UpdateFontQuickButtons();
-            _fontShopStatus.Text = $"{font.Name} added and applied.";
-            _fontShopStatus.TextColor = Color.FromArgb("#5EE0A0");
+            FontShopStatus.Text = $"{font.Name} added and applied.";
+            FontShopStatus.TextColor = Color.FromArgb("#5EE0A0");
+            Tick();
             BuildFontShop();
         }
         catch (FontImportException ex)
@@ -467,8 +470,8 @@ public partial class MainPage
 
     private void SetFontShopStatus(string message, bool success)
     {
-        _fontShopStatus.Text = message;
-        _fontShopStatus.TextColor = success ? Color.FromArgb("#5EE0A0") : Color.FromArgb("#FF8A80");
+        FontShopStatus.Text = message;
+        FontShopStatus.TextColor = success ? Color.FromArgb("#5EE0A0") : Color.FromArgb("#FF8A80");
     }
 
     private void ApplyFontFamilyToTree() => ApplyFontFamilyToElement(this, LauncherSettings.FontFamily);
