@@ -4,6 +4,7 @@ using Path = System.IO.Path;
 #if ANDROID
 using ABitmap = Android.Graphics.Bitmap;
 using ABitmapFactory = Android.Graphics.BitmapFactory;
+using ABitmapOptions = Android.Graphics.BitmapFactory.Options;
 using ACanvas = Android.Graphics.Canvas;
 using AColor = Android.Graphics.Color;
 using APaint = Android.Graphics.Paint;
@@ -509,6 +510,26 @@ public partial class MainPage
             await using (var dst = File.Create(Path.Combine(WallpaperDir, name)))
                 await src.CopyToAsync(dst);
 
+#if ANDROID
+            var photoPath = Path.Combine(WallpaperDir, name);
+            var (imageWidth, imageHeight) = GetAndroidImageDimensions(photoPath);
+            var (wallpaperWidth, wallpaperHeight) = GetAndroidWallpaperDimensions();
+            var targetAspect = (double)wallpaperWidth / wallpaperHeight;
+            if ((double)imageWidth / imageHeight > targetAspect)
+            {
+                var cropPage = new WallpaperCropPage(photoPath, imageWidth, imageHeight, targetAspect);
+                await Navigation.PushModalAsync(cropPage);
+                var crop = await cropPage.CropResult;
+                if (crop is null)
+                {
+                    File.Delete(photoPath);
+                    return;
+                }
+
+                await Task.Run(() => CropAndroidWallpaperPhoto(photoPath, crop.Value));
+            }
+#endif
+
             BuildWallpaperList();
             SelectWallpaper("photo:" + name);
         }
@@ -517,6 +538,59 @@ public partial class MainPage
             await DisplayAlertAsync("Couldn't add wallpaper", ex.Message, "OK");
         }
     }
+
+#if ANDROID
+    private static (int Width, int Height) GetAndroidImageDimensions(string path)
+    {
+        var options = new ABitmapOptions { InJustDecodeBounds = true };
+        ABitmapFactory.DecodeFile(path, options);
+        if (options.OutWidth <= 0 || options.OutHeight <= 0)
+            throw new InvalidOperationException("The selected photo could not be opened.");
+        return (options.OutWidth, options.OutHeight);
+    }
+
+    private static (int Width, int Height) GetAndroidWallpaperDimensions()
+    {
+        var context = Android.App.Application.Context;
+        var manager = AWallpaperManager.GetInstance(context)
+            ?? throw new InvalidOperationException("The Android wallpaper service is unavailable.");
+        var metrics = context.Resources?.DisplayMetrics;
+        return (
+            Math.Max(1, manager.DesiredMinimumWidth > 0
+                ? manager.DesiredMinimumWidth
+                : metrics?.WidthPixels ?? 1),
+            Math.Max(1, manager.DesiredMinimumHeight > 0
+                ? manager.DesiredMinimumHeight
+                : metrics?.HeightPixels ?? 1));
+    }
+
+    private static void CropAndroidWallpaperPhoto(string path, Rect crop)
+    {
+        using var source = ABitmapFactory.DecodeFile(path)
+            ?? throw new InvalidOperationException("The selected photo could not be opened.");
+        var left = Math.Clamp((int)Math.Round(crop.X), 0, source.Width - 1);
+        var top = Math.Clamp((int)Math.Round(crop.Y), 0, source.Height - 1);
+        var width = Math.Clamp((int)Math.Round(crop.Width), 1, source.Width - left);
+        var height = Math.Clamp((int)Math.Round(crop.Height), 1, source.Height - top);
+        using var cropped = ABitmap.CreateBitmap(source, left, top, width, height);
+        var temporaryPath = path + ".tmp";
+
+        try
+        {
+            using (var output = File.Create(temporaryPath))
+            {
+                if (!cropped.Compress(ABitmap.CompressFormat.Png!, 100, output))
+                    throw new IOException("The cropped photo could not be saved.");
+            }
+            File.Move(temporaryPath, path, true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
+#endif
 
     private async void DeleteWallpaperPhoto(string name)
     {
