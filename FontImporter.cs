@@ -1,24 +1,57 @@
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MinimalLauncher;
 
+internal sealed record OnlineFont(string Id, string Name, string Description, string Url);
+
+internal sealed record DownloadedFont(string Id, string Name, string Path, string Alias);
+
 internal static class FontImporter
 {
     private const int MaxFontBytes = 10 * 1024 * 1024;
+    private const string DownloadedFontsKey = "downloaded_fonts";
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly string FontDirectory = Path.Combine(FileSystem.AppDataDirectory, "Fonts");
 
-    public static async Task<(string Path, string Alias)> DownloadAsync(string url)
+    public static IReadOnlyList<OnlineFont> Catalog { get; } =
+    [
+        new("dm-sans", "DM Sans", "Quiet, modern sans", "https://raw.githubusercontent.com/google/fonts/main/ofl/dmsans/DMSans%5Bopsz%2Cwght%5D.ttf"),
+        new("work-sans", "Work Sans", "Clean and compact", "https://raw.githubusercontent.com/google/fonts/main/ofl/worksans/WorkSans%5Bwght%5D.ttf"),
+        new("outfit", "Outfit", "Geometric and minimal", "https://raw.githubusercontent.com/google/fonts/main/ofl/outfit/Outfit%5Bwght%5D.ttf"),
+        new("plus-jakarta-sans", "Plus Jakarta Sans", "Soft, contemporary sans", "https://raw.githubusercontent.com/google/fonts/main/ofl/plusjakartasans/PlusJakartaSans%5Bwght%5D.ttf"),
+        new("ibm-plex-sans", "IBM Plex Sans", "Neutral with a technical edge", "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsans/IBMPlexSans%5Bwdth%2Cwght%5D.ttf")
+    ];
+
+    public static IReadOnlyList<DownloadedFont> GetDownloadedFonts()
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        var json = Preferences.Default.Get(DownloadedFontsKey, "[]");
+        var fonts = JsonSerializer.Deserialize<List<DownloadedFont>>(json) ?? new();
+        var legacyPath = LauncherSettings.ImportedFontPath;
+        var legacyAlias = LauncherSettings.ImportedFontAlias;
+        if (!string.IsNullOrWhiteSpace(legacyPath)
+            && !string.IsNullOrWhiteSpace(legacyAlias)
+            && File.Exists(legacyPath)
+            && fonts.All(font => font.Alias != legacyAlias))
+        {
+            fonts.Add(new("legacy-import", Path.GetFileNameWithoutExtension(legacyPath), legacyPath, legacyAlias));
+        }
+
+        return fonts.Where(font => File.Exists(font.Path)).ToArray();
+    }
+
+    public static async Task<DownloadedFont> DownloadAsync(OnlineFont font)
+    {
+        if (!Uri.TryCreate(font.Url, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
             || !string.IsNullOrEmpty(uri.UserInfo))
-            throw new FontImportException("Enter a valid HTTPS font URL.");
+            throw new FontImportException("This font does not have a valid HTTPS download link.");
 
         var extension = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant();
         if (extension is not ".ttf" and not ".otf")
-            throw new FontImportException("The URL must point to a .ttf or .otf font file.");
+            throw new FontImportException("The font catalog contains an unsupported file type.");
 
         using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
@@ -41,16 +74,31 @@ internal static class FontImporter
 
         var bytes = content.ToArray();
         if (!HasFontSignature(bytes))
-            throw new FontImportException("The URL did not return a valid TrueType or OpenType font.");
+            throw new FontImportException("The download did not contain a valid TrueType or OpenType font.");
 
-        var directory = Path.Combine(FileSystem.AppDataDirectory, "Fonts");
-        Directory.CreateDirectory(directory);
-
-        var id = Guid.NewGuid().ToString("N");
-        var path = Path.Combine(directory, $"imported-{id}{extension}");
-        var alias = $"ImportedFont{id}";
+        Directory.CreateDirectory(FontDirectory);
+        var alias = $"DownloadedFont{Guid.NewGuid():N}";
+        var path = Path.Combine(FontDirectory, $"{font.Id}-{Guid.NewGuid():N}{extension}");
         await File.WriteAllBytesAsync(path, bytes);
-        return (path, alias);
+
+        var downloaded = new DownloadedFont(font.Id, font.Name, path, alias);
+        SaveDownloadedFont(downloaded);
+        return downloaded;
+    }
+
+    public static void SaveDownloadedFont(DownloadedFont font)
+    {
+        var fonts = GetDownloadedFonts()
+            .Where(existing => existing.Id != font.Id)
+            .Append(font)
+            .ToArray();
+        Preferences.Default.Set(DownloadedFontsKey, JsonSerializer.Serialize(fonts));
+    }
+
+    public static void RegisterDownloadedFonts()
+    {
+        foreach (var font in GetDownloadedFonts())
+            Register(font.Path, font.Alias);
     }
 
     public static void Register(string path, string alias)
@@ -58,17 +106,6 @@ internal static class FontImporter
         var services = Application.Current?.Handler?.MauiContext?.Services
             ?? throw new InvalidOperationException("Font services are not available yet.");
         services.GetRequiredService<IFontRegistrar>().Register(path, alias);
-    }
-
-    public static bool RegisterSavedFont()
-    {
-        var path = LauncherSettings.ImportedFontPath;
-        var alias = LauncherSettings.ImportedFontAlias;
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(alias) || !File.Exists(path))
-            return false;
-
-        Register(path, alias);
-        return true;
     }
 
     private static bool HasFontSignature(byte[] bytes)

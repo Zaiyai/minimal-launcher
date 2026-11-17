@@ -175,7 +175,7 @@ public partial class MainPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        FontImporter.RegisterSavedFont();
+        FontImporter.RegisterDownloadedFonts();
         ApplyFontFamilyToTree();
         ApplyWindowBackground();
 
@@ -875,6 +875,12 @@ public partial class MainPage : ContentPage
     // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.
     protected override bool OnBackButtonPressed()
     {
+        if (FontShopHost.IsVisible)
+        {
+            CloseFontShop();
+            return true;
+        }
+
         if (!CloseSettings())
             CloseOverlays();
         return true;

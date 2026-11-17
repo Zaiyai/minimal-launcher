@@ -23,11 +23,23 @@ internal static class LauncherSettings
         ["show_date"] = true,
         ["ReduceMotion"] = false,
         ["wallpaper_dim"] = 0.5,
-        ["font_family"] = "JetBrainsMonoRegular",
+        ["font_family"] = "Inter",
         ["imported_font_path"] = "",
         ["imported_font_alias"] = "",
     };
     private static readonly Dictionary<string, object> Cache = new();
+
+    static LauncherSettings()
+    {
+        const string fontMigrationKey = "font_family_migration";
+        if (Preferences.Default.Get(fontMigrationKey, 0) < 1)
+        {
+            var family = Preferences.Default.Get("font_family", string.Empty);
+            if (string.IsNullOrEmpty(family) || family == "JetBrainsMonoRegular")
+                Preferences.Default.Set("font_family", "Inter");
+            Preferences.Default.Set(fontMigrationKey, 1);
+        }
+    }
 
     private static T Get<T>(string key)
     {

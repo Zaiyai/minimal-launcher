@@ -492,6 +492,81 @@
             </Grid>
         </Grid>
 
+        <!-- Font shop sheet -->
+        <Grid x:Name="FontShopHost"
+              IsVisible="False"
+              RowDefinitions="12*,88*">
+            <BoxView x:Name="FontShopScrim"
+                     Grid.RowSpan="2"
+                     Color="#99000000"
+                     Opacity="0">
+                <BoxView.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnFontShopScrimTapped"/>
+                </BoxView.GestureRecognizers>
+            </BoxView>
+
+            <Border x:Name="FontShopSheet"
+                    Grid.Row="1"
+                    BackgroundColor="#111113"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 28,28,0,0">
+                <Grid RowDefinitions="Auto,Auto,Auto,*"
+                      Padding="20,10,20,20">
+                    <BoxView Grid.Row="0"
+                             WidthRequest="44"
+                             HeightRequest="4"
+                             CornerRadius="2"
+                             Color="#3A3A3C"
+                             HorizontalOptions="Center"/>
+
+                    <Grid Grid.Row="1"
+                          ColumnDefinitions="*,Auto"
+                          Margin="0,18,0,8">
+                        <Label Text="FONT SHOP"
+                               FontFamily="JetBrainsMonoBold"
+                               FontSize="16"
+                               CharacterSpacing="1"
+                               TextColor="White"
+                               VerticalOptions="Center"/>
+                        <Button Grid.Column="1"
+                                Text="Done"
+                                FontFamily="JetBrainsMonoRegular"
+                                FontSize="14"
+                                TextColor="White"
+                                BackgroundColor="#2C2C2E"
+                                CornerRadius="20"
+                                HeightRequest="40"
+                                Padding="22,0"
+                                Clicked="OnFontShopDone"/>
+                    </Grid>
+
+                    <Label x:Name="FontShopStatus"
+                           Grid.Row="2"
+                           Text="Choose a font to apply it to the launcher."
+                           FontFamily="JetBrainsMonoRegular"
+                           FontSize="12"
+                           TextColor="#A0A0A0"
+                           Margin="0,0,0,8"/>
+
+                    <ScrollView x:Name="FontShopScroll"
+                                Grid.Row="3">
+                        <VerticalStackLayout x:Name="FontShopList"
+                                             Padding="0,0,0,20"/>
+                    </ScrollView>
+
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1"
+                  VerticalOptions="Start"
+                  HeightRequest="72"
+                  Margin="0,0,110,0"
+                  BackgroundColor="Transparent">
+                <Grid.GestureRecognizers>
+                    <PanGestureRecognizer PanUpdated="OnFontShopPan"/>
+                </Grid.GestureRecognizers>
+            </Grid>
+        </Grid>
 
         <!-- Add Widget sheet -->
         <Grid x:Name="WidgetHost"

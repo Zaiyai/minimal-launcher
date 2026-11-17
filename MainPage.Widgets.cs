@@ -379,7 +379,7 @@ public partial class MainPage
 
     private bool AnySheetOpen =>
     DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible ||
-    WidgetHost.IsVisible || WallpaperHost.IsVisible || IntroHost.IsVisible;
+    FontShopHost.IsVisible || WidgetHost.IsVisible || WallpaperHost.IsVisible || IntroHost.IsVisible;
 
     private void OnWidgetSwipeMoved(float dx)
     {
