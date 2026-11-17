@@ -30,7 +30,17 @@ public partial class MainPage
 
     private readonly List<Action> _settingsSync = new();   // re-read values + accent into the controls
     private readonly Button[] _fontQuickButtons = new Button[2];
-    private bool _isDownloadingFont;
+    private bool _isFontOperationInProgress;
+    private static readonly FilePickerFileType FontFileTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        [DevicePlatform.Android] = new[]
+        {
+            "font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"
+        },
+        [DevicePlatform.iOS] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
+        [DevicePlatform.MacCatalyst] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
+        [DevicePlatform.WinUI] = new[] { ".ttf", ".otf" }
+    });
 
     private static void Tick()
     {
@@ -277,7 +287,7 @@ public partial class MainPage
                 LauncherSettings.FontFamily != font.Family));
 
         foreach (var font in installed)
-            FontShopList.Add(FontShopCard(font.Name, "Downloaded to this device", font.Alias,
+            FontShopList.Add(FontShopCard(font.Name, "Saved on this device", font.Alias,
                 LauncherSettings.FontFamily == font.Alias ? "Selected" : "Use",
                 () => SelectFontFamily(font.Alias),
                 LauncherSettings.FontFamily != font.Alias));
@@ -305,6 +315,11 @@ public partial class MainPage
                 TextColor = Color.FromArgb("#A0A0A0"),
                 Margin = new Thickness(0, 12)
             });
+
+        FontShopList.Add(FontShopHeading("IMPORT FROM DEVICE"));
+        FontShopList.Add(FontShopCard("Import font from phone", "Browse .ttf or .otf files on this device.",
+            LauncherSettings.FontFamily, "Choose file", null, true, showSample: false,
+            asyncAction: button => ImportFontFromDeviceAsync(button)));
     }
 
     private Label FontShopHeading(string text) => new()
@@ -402,10 +417,10 @@ public partial class MainPage
             return;
         }
 
-        if (_isDownloadingFont)
+        if (_isFontOperationInProgress)
             return;
 
-        _isDownloadingFont = true;
+        _isFontOperationInProgress = true;
         FontShopList.IsEnabled = false;
         button.IsEnabled = false;
         button.Text = "Downloading";
@@ -463,7 +478,98 @@ public partial class MainPage
         }
         finally
         {
-            _isDownloadingFont = false;
+            _isFontOperationInProgress = false;
+            FontShopList.IsEnabled = true;
+        }
+    }
+
+    private async Task ImportFontFromDeviceAsync(Button button)
+    {
+        if (_isFontOperationInProgress)
+            return;
+
+        _isFontOperationInProgress = true;
+        FontShopList.IsEnabled = false;
+        button.IsEnabled = false;
+        button.Text = "Opening...";
+        FontShopStatus.Text = "Choose a .ttf or .otf font file.";
+        FontShopStatus.TextColor = Colors.White;
+        Tick();
+
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select a font file",
+                FileTypes = FontFileTypes
+            });
+
+            if (file is null)
+            {
+                FontShopStatus.Text = "Import canceled.";
+                FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+                button.IsEnabled = true;
+                button.Text = "Browse";
+                return;
+            }
+
+            await using var stream = await file.OpenReadAsync();
+            var imported = await FontImporter.ImportAsync(file.FileName, stream);
+            FontImporter.Register(imported.Path, imported.Alias);
+            LauncherSettings.FontFamily = imported.Alias;
+            ApplyFontFamilyToTree();
+            UpdateFontQuickButtons();
+            FontShopStatus.Text = $"{imported.Name} imported and applied.";
+            FontShopStatus.TextColor = Color.FromArgb("#5EE0A0");
+            Tick();
+            BuildFontShop();
+        }
+        catch (FontImportException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (FeatureNotSupportedException)
+        {
+            SetFontShopStatus("File selection is not supported on this device.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (PermissionException)
+        {
+            SetFontShopStatus("Access to the selected font file was denied.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (OperationCanceledException)
+        {
+            FontShopStatus.Text = "Import canceled.";
+            FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+            button.IsEnabled = true;
+            button.Text = "Browse";
+        }
+        catch (IOException)
+        {
+            SetFontShopStatus("The selected font file could not be read or saved.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetFontShopStatus("Access to the selected font file was denied.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        finally
+        {
+            _isFontOperationInProgress = false;
             FontShopList.IsEnabled = true;
         }
     }

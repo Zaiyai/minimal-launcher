@@ -63,7 +63,7 @@ Android support also includes a widget host that can ingest other 4x4 app widget
 
 ### Wallpaper and theming
 
-Wallpaper choices include solid colors and a few gradient presets plus user-uploaded photos. The system background and dimming can be tuned live from the settings sheet. Font settings provide quick Inter and Manrope choices, other installed families, and an Android font shop for downloading additional fonts from Google Fonts. Downloaded fonts are saved locally and applied immediately.
+Wallpaper choices include solid colors and a few gradient presets plus user-uploaded photos. The system background and dimming can be tuned live from the settings sheet. Font settings provide quick Inter and Manrope choices, other installed families, an Android font shop for downloading additional fonts from Google Fonts, and an option to import `.ttf` or `.otf` files from the device. Imported and downloaded fonts are saved locally and applied immediately.
 
 ## Platform and build notes
 

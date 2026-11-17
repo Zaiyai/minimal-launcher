@@ -86,6 +86,43 @@ internal static class FontImporter
         return downloaded;
     }
 
+    public static async Task<DownloadedFont> ImportAsync(string fileName, Stream source)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (extension is not ".ttf" and not ".otf")
+            throw new FontImportException("Choose a TrueType (.ttf) or OpenType (.otf) font file.");
+
+        using var content = new MemoryStream();
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await source.ReadAsync(buffer.AsMemory())) > 0)
+        {
+            if (content.Length + read > MaxFontBytes)
+                throw new FontImportException("Font files must be 10 MB or smaller.");
+            await content.WriteAsync(buffer.AsMemory(0, read));
+        }
+
+        var bytes = content.ToArray();
+        if (!HasFontSignature(bytes))
+            throw new FontImportException("The selected file is not a valid TrueType or OpenType font.");
+
+        Directory.CreateDirectory(FontDirectory);
+        var id = $"imported-{Guid.NewGuid():N}";
+        var alias = $"ImportedFont{Guid.NewGuid():N}";
+        var name = Path.GetFileNameWithoutExtension(fileName).Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            name = "Imported font";
+        else if (name.Length > 80)
+            name = name[..80];
+
+        var path = Path.Combine(FontDirectory, $"{id}{extension}");
+        await File.WriteAllBytesAsync(path, bytes);
+
+        var imported = new DownloadedFont(id, name, path, alias);
+        SaveDownloadedFont(imported);
+        return imported;
+    }
+
     public static void SaveDownloadedFont(DownloadedFont font)
     {
         var fonts = GetDownloadedFonts()
