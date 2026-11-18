@@ -114,9 +114,7 @@ public partial class MainPage
             WallpaperLayer.Background = preset.Brush;
         }
 
-        WallpaperImage.Aspect = _wallpaperId.StartsWith("photo:")
-            ? Aspect.AspectFit
-            : Aspect.AspectFill;
+        WallpaperImage.Aspect = Aspect.AspectFill;
 
         ApplyDim();
 
@@ -513,21 +511,18 @@ public partial class MainPage
 #if ANDROID
             var photoPath = Path.Combine(WallpaperDir, name);
             var (imageWidth, imageHeight) = GetAndroidImageDimensions(photoPath);
-            var (wallpaperWidth, wallpaperHeight) = GetAndroidWallpaperDimensions();
-            var targetAspect = (double)wallpaperWidth / wallpaperHeight;
-            if ((double)imageWidth / imageHeight > targetAspect)
+            var (screenWidth, screenHeight) = GetAndroidScreenDimensions();
+            var targetAspect = (double)screenWidth / screenHeight;
+            var cropPage = new WallpaperCropPage(photoPath, imageWidth, imageHeight, targetAspect);
+            await Navigation.PushModalAsync(cropPage);
+            var crop = await cropPage.CropResult;
+            if (crop is null)
             {
-                var cropPage = new WallpaperCropPage(photoPath, imageWidth, imageHeight, targetAspect);
-                await Navigation.PushModalAsync(cropPage);
-                var crop = await cropPage.CropResult;
-                if (crop is null)
-                {
-                    File.Delete(photoPath);
-                    return;
-                }
-
-                await Task.Run(() => CropAndroidWallpaperPhoto(photoPath, crop.Value));
+                File.Delete(photoPath);
+                return;
             }
+
+            await Task.Run(() => CropAndroidWallpaperPhoto(photoPath, crop.Value));
 #endif
 
             BuildWallpaperList();
@@ -549,19 +544,14 @@ public partial class MainPage
         return (options.OutWidth, options.OutHeight);
     }
 
-    private static (int Width, int Height) GetAndroidWallpaperDimensions()
+    private static (int Width, int Height) GetAndroidScreenDimensions()
     {
         var context = Android.App.Application.Context;
-        var manager = AWallpaperManager.GetInstance(context)
-            ?? throw new InvalidOperationException("The Android wallpaper service is unavailable.");
-        var metrics = context.Resources?.DisplayMetrics;
+        var metrics = context.Resources?.DisplayMetrics
+            ?? throw new InvalidOperationException("The Android display metrics are unavailable.");
         return (
-            Math.Max(1, manager.DesiredMinimumWidth > 0
-                ? manager.DesiredMinimumWidth
-                : metrics?.WidthPixels ?? 1),
-            Math.Max(1, manager.DesiredMinimumHeight > 0
-                ? manager.DesiredMinimumHeight
-                : metrics?.HeightPixels ?? 1));
+            Math.Max(1, metrics.WidthPixels),
+            Math.Max(1, metrics.HeightPixels));
     }
 
     private static void CropAndroidWallpaperPhoto(string path, Rect crop)

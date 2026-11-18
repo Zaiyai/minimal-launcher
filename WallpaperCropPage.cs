@@ -1,18 +1,25 @@
+using Microsoft.Maui.Controls.Shapes;
+
 namespace MinimalLauncher;
 
 internal sealed class WallpaperCropPage : ContentPage
 {
+    private const double PhoneSideInset = 18;
+    private const double PhoneVerticalInset = 40;
+    private const double PhoneCornerRadius = 36;
     private readonly TaskCompletionSource<Rect?> _completion = new();
-    private readonly Grid _viewport;
-    private readonly GraphicsView _overlay;
-    private readonly CropOverlayDrawable _drawable = new();
+    private readonly Grid _stage;
+    private readonly Border _deviceFrame;
+    private readonly Grid _frame;
+    private readonly AbsoluteLayout _imageHost;
+    private readonly Image _image;
     private readonly int _sourceWidth;
     private readonly int _sourceHeight;
     private readonly double _targetAspect;
-    private double _cropX;
-    private double _cropWidth;
-    private double _panStartX;
-    private bool _initialized;
+
+    private double _frameW, _frameH;
+    private double _scale, _minScale, _offX, _offY;
+    private double _startScale, _startX, _startY;
     private bool _closing;
 
     public Task<Rect?> CropResult => _completion.Task;
@@ -23,91 +30,152 @@ internal sealed class WallpaperCropPage : ContentPage
         _sourceHeight = sourceHeight;
         _targetAspect = targetAspect;
 
-        var image = new Image
+        _image = new Image { Source = ImageSource.FromFile(imagePath), Aspect = Aspect.Fill };
+        _imageHost = new AbsoluteLayout { IsClippedToBounds = true, Children = { _image } };
+
+        // ---- Live preview of the home screen elements ----
+        var now = DateTime.Now;
+        var shadow = new Shadow { Brush = Brush.Black, Opacity = 0.5f, Radius = 8, Offset = new Point(0, 2) };
+        var preview = new VerticalStackLayout
         {
-            Source = ImageSource.FromFile(imagePath),
-            Aspect = Aspect.AspectFit
-        };
-        _overlay = new GraphicsView { Drawable = _drawable, InputTransparent = true };
-        _viewport = new Grid
-        {
-            BackgroundColor = Color.FromArgb("#18181A"),
+            InputTransparent = true,
+            Spacing = 10,
             HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { image, _overlay }
-        };
-        _viewport.SizeChanged += (_, _) => UpdateCropOverlay();
-
-        var pan = new PanGestureRecognizer();
-        pan.PanUpdated += OnPanUpdated;
-        _viewport.GestureRecognizers.Add(pan);
-
-        var header = new VerticalStackLayout
-        {
-            Spacing = 6,
+            VerticalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 84, 0, 0),
             Children =
-            {
-                new Label
-                {
-                    Text = "Choose wallpaper crop",
-                    FontSize = 22,
-                    TextColor = Colors.White,
-                    HorizontalOptions = LayoutOptions.Center
-                },
-                new Label
-                {
-                    Text = "The full photo is shown. Drag the frame left or right.",
-                    FontSize = 13,
-                    TextColor = Color.FromArgb("#AAAAAA"),
-                    HorizontalOptions = LayoutOptions.Center
-                }
-            }
+    {
+        new Label { Text = now.ToString("HH:mm"), FontFamily = "RobotoThin", FontSize = 72, TextColor = Colors.White, HorizontalTextAlignment = TextAlignment.Center },
+        new Label { Text = now.ToString("dddd, MMMM d").ToUpperInvariant(), FontFamily = "JetBrainsMonoRegular", FontSize = 12, CharacterSpacing = 1.5, TextColor = Colors.White, HorizontalTextAlignment = TextAlignment.Center }
+    }
         };
 
+        var gear = new GraphicsView
+        {
+            Drawable = new MainPage.GearDrawable(),
+            WidthRequest = 24,
+            HeightRequest = 24,
+            InputTransparent = true,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 52, 36, 0)
+        };
+
+
+        var hint = new Label
+        {
+            Text = "Drag to move · Pinch to zoom",
+            FontSize = 12,
+            TextColor = Color.FromArgb("#CCFFFFFF"),
+            Shadow = shadow,
+            InputTransparent = true,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, 48, 0, 0)
+        };
+
+        // ---- Cancel / Apply ----
         var cancel = new Button
         {
             Text = "Cancel",
-            BackgroundColor = Color.FromArgb("#2C2C2E"),
-            TextColor = Colors.White
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#66333333"),
+            CornerRadius = 20,
+            HeightRequest = 40,
+            Padding = new Thickness(22, 0),
+            HorizontalOptions = LayoutOptions.Start
         };
         cancel.Clicked += async (_, _) => await FinishAsync(null);
+
         var apply = new Button
         {
-            Text = "Use crop",
-            BackgroundColor = Colors.White,
-            TextColor = Color.FromArgb("#111111")
+            Text = "Apply",
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2F7BFF"),
+            CornerRadius = 20,
+            HeightRequest = 40,
+            Padding = new Thickness(22, 0),
+            HorizontalOptions = LayoutOptions.End
         };
         apply.Clicked += async (_, _) => await FinishAsync(GetCropRectangle());
 
-        var actions = new Grid
+        var topBar = new Grid
         {
+            Padding = new Thickness(24, 0, 24, 40),
+            VerticalOptions = LayoutOptions.End,
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
-            ColumnSpacing = 12,
             Children = { cancel, apply }
         };
         Grid.SetColumn(apply, 1);
 
-        var layout = new Grid
+        _frame = new Grid
         {
-            Padding = new Thickness(20),
-            RowSpacing = 20,
+            BackgroundColor = Colors.Black,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill,
+            IsClippedToBounds = true,
+            Children = { _imageHost, preview, gear, hint, topBar }
+        };
+
+        _deviceFrame = new Border
+        {
+            BackgroundColor = Colors.Black,
+            Stroke = new SolidColorBrush(Color.FromArgb("#99FFFFFF")),
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(36) },
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+            Content = _frame
+        };
+
+        var pan = new PanGestureRecognizer();
+        pan.PanUpdated += OnPanUpdated;
+        _frame.GestureRecognizers.Add(pan);
+
+        var pinch = new PinchGestureRecognizer();
+        pinch.PinchUpdated += OnPinchUpdated;
+        _frame.GestureRecognizers.Add(pinch);
+
+        _stage = new Grid
+        {
+            BackgroundColor = Colors.Black,
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(new GridLength(1)),
+                new ColumnDefinition(GridLength.Star)
+            },
             RowDefinitions =
             {
-                new RowDefinition(GridLength.Auto),
                 new RowDefinition(GridLength.Star),
-                new RowDefinition(GridLength.Auto)
+                new RowDefinition(new GridLength(1)),
+                new RowDefinition(GridLength.Star)
             },
-            Children = { header, _viewport, actions },
-            BackgroundColor = Color.FromArgb("#0A0A0B")
+            Children = { _deviceFrame }
         };
-        Grid.SetRow(_viewport, 1);
-        Grid.SetRow(actions, 2);
-
-        Content = layout;
-        BackgroundColor = Color.FromArgb("#0A0A0B");
+        Grid.SetColumn(_deviceFrame, 1);
+        Grid.SetRow(_deviceFrame, 1);
+        Content = _stage;
+        BackgroundColor = Colors.Black;
         NavigationPage.SetHasNavigationBar(this, false);
         Shell.SetNavBarIsVisible(this, false);
-        SizeChanged += (_, _) => UpdateViewportSize();
+        SizeChanged += (_, _) => UpdateFrame();
+        _stage.SizeChanged += (_, _) => UpdateFrame();
+        var displayInfo = DeviceDisplay.Current.MainDisplayInfo;
+        if (displayInfo.Density > 0)
+            UpdateFrame(displayInfo.Width / displayInfo.Density, displayInfo.Height / displayInfo.Density);
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        Dispatcher.Dispatch(() => UpdateFrame());
+    }
+
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        UpdateFrame(width, height);
     }
 
     protected override bool OnBackButtonPressed()
@@ -123,62 +191,103 @@ internal sealed class WallpaperCropPage : ContentPage
             _completion.TrySetResult(null);
     }
 
-    private void UpdateViewportSize()
+    // Frame = largest rectangle of the target aspect that fits the page.
+    private void UpdateFrame(double allocatedWidth = 0, double allocatedHeight = 0)
     {
-        if (Width <= 0 || Height <= 0)
+        var stageWidth = _stage.Width > 0 ? _stage.Width : allocatedWidth > 0 ? allocatedWidth : Width;
+        var stageHeight = _stage.Height > 0 ? _stage.Height : allocatedHeight > 0 ? allocatedHeight : Height;
+        if (stageWidth <= 0 || stageHeight <= 0)
             return;
 
-        var imageAspect = (double)_sourceWidth / _sourceHeight;
-        var availableWidth = Math.Max(1, Width - 40);
-        var availableHeight = Math.Max(1, Height - 180);
-        var frameWidth = Math.Min(availableWidth, availableHeight * imageAspect);
-        _viewport.WidthRequest = frameWidth;
-        _viewport.HeightRequest = frameWidth / imageAspect;
+        const double border = 1;
+        var availableWidth = Math.Max(1, stageWidth - PhoneSideInset * 2 - border * 2);
+        var availableHeight = Math.Max(1, stageHeight - PhoneVerticalInset * 2 - border * 2);
+        var w = Math.Min(availableWidth, availableHeight * _targetAspect);
+        var h = w / _targetAspect;
+        if (Math.Abs(w - _frameW) < 0.5 && Math.Abs(h - _frameH) < 0.5)
+            return;
+
+        var first = _frameW <= 0;
+        _frameW = w;
+        _frameH = h;
+        _stage.ColumnDefinitions[1].Width = new GridLength(w + border * 2);
+        _stage.RowDefinitions[1].Height = new GridLength(h + border * 2);
+        _frame.WidthRequest = w;
+        _frame.HeightRequest = h;
+        var screenClip = new RoundRectangleGeometry
+        {
+            Rect = new Rect(0, 0, w, h),
+            CornerRadius = new CornerRadius(PhoneCornerRadius)
+        };
+        _frame.Clip = screenClip;
+        _imageHost.Clip = screenClip;
+        _deviceFrame.WidthRequest = w + border * 2;
+        _deviceFrame.HeightRequest = h + border * 2;
+
+        _minScale = Math.Max(_frameW / _sourceWidth, _frameH / _sourceHeight);
+        if (first)
+        {
+            _scale = _minScale;
+            _offX = (_frameW - _sourceWidth * _scale) / 2;
+            _offY = (_frameH - _sourceHeight * _scale) / 2;
+        }
+        ClampAndPlace();
+    }
+
+    private void ClampAndPlace()
+    {
+        _scale = Math.Clamp(_scale, _minScale, _minScale * 5);
+        _offX = Math.Clamp(_offX, _frameW - _sourceWidth * _scale, 0);
+        _offY = Math.Clamp(_offY, _frameH - _sourceHeight * _scale, 0);
+        AbsoluteLayout.SetLayoutBounds(_image,
+            new Rect(_offX, _offY, _sourceWidth * _scale, _sourceHeight * _scale));
     }
 
     private void OnPanUpdated(object? sender, PanUpdatedEventArgs e)
     {
         if (e.StatusType == GestureStatus.Started)
         {
-            _panStartX = _cropX;
+            _startX = _offX;
+            _startY = _offY;
         }
         else if (e.StatusType == GestureStatus.Running)
         {
-            _cropX = Math.Clamp(_panStartX + e.TotalX, 0, _viewport.Width - _cropWidth);
-            UpdateCropOverlay();
+            _offX = _startX + e.TotalX;
+            _offY = _startY + e.TotalY;
+            ClampAndPlace();
         }
     }
 
-    private void UpdateCropOverlay()
+    private void OnPinchUpdated(object? sender, PinchGestureUpdatedEventArgs e)
     {
-        if (_viewport.Width <= 0 || _viewport.Height <= 0)
-            return;
-
-        _cropWidth = Math.Min(_viewport.Width, _viewport.Height * _targetAspect);
-        if (!_initialized)
+        if (e.Status == GestureStatus.Started)
         {
-            _cropX = (_viewport.Width - _cropWidth) / 2;
-            _initialized = true;
+            _startScale = _scale;
+            _startX = _offX;
+            _startY = _offY;
         }
-        _cropX = Math.Clamp(_cropX, 0, _viewport.Width - _cropWidth);
-        _drawable.CropArea = new RectF((float)_cropX, 0, (float)_cropWidth, (float)_viewport.Height);
-        _overlay.Invalidate();
+        else if (e.Status == GestureStatus.Running)
+        {
+            var newScale = Math.Clamp(_startScale * e.Scale, _minScale, _minScale * 5);
+            var ratio = newScale / _startScale;
+            var fx = e.ScaleOrigin.X * _frameW;
+            var fy = e.ScaleOrigin.Y * _frameH;
+            _scale = newScale;
+            _offX = fx - (fx - _startX) * ratio;
+            _offY = fy - (fy - _startY) * ratio;
+            ClampAndPlace();
+        }
     }
 
+    // Visible region in source-image pixels.
     private Rect GetCropRectangle()
     {
-        var imageScale = Math.Min(_viewport.Width / _sourceWidth, _viewport.Height / _sourceHeight);
-        var imageOffsetX = (_viewport.Width - _sourceWidth * imageScale) / 2;
-        var imageOffsetY = (_viewport.Height - _sourceHeight * imageScale) / 2;
-        var x = (_cropX - imageOffsetX) / imageScale;
-        var y = (0 - imageOffsetY) / imageScale;
-        var width = _cropWidth / imageScale;
-        var height = _viewport.Height / imageScale;
+        var w = _frameW / _scale;
+        var h = _frameH / _scale;
         return new Rect(
-            Math.Clamp(x, 0, _sourceWidth - width),
-            Math.Clamp(y, 0, _sourceHeight - height),
-            width,
-            height);
+            Math.Clamp(-_offX / _scale, 0, _sourceWidth - w),
+            Math.Clamp(-_offY / _scale, 0, _sourceHeight - h),
+            w, h);
     }
 
     private async Task FinishAsync(Rect? crop)
@@ -193,21 +302,6 @@ internal sealed class WallpaperCropPage : ContentPage
         finally
         {
             _completion.TrySetResult(crop);
-        }
-    }
-
-    private sealed class CropOverlayDrawable : IDrawable
-    {
-        public RectF CropArea { get; set; }
-
-        public void Draw(ICanvas canvas, RectF dirtyRect)
-        {
-            canvas.FillColor = Color.FromArgb("#99000000");
-            canvas.FillRectangle(0, 0, CropArea.Left, dirtyRect.Height);
-            canvas.FillRectangle(CropArea.Right, 0, dirtyRect.Width - CropArea.Right, dirtyRect.Height);
-            canvas.StrokeColor = Colors.White;
-            canvas.StrokeSize = 2;
-            canvas.DrawRectangle(CropArea);
         }
     }
 }
