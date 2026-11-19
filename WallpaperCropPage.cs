@@ -7,7 +7,6 @@ internal sealed class WallpaperCropPage : ContentPage
     private const double PhoneSideInset = 18;
     private const double PhoneVerticalInset = 40;
     private const double PhoneCornerRadius = 36;
-    private readonly TaskCompletionSource<Rect?> _completion = new();
     private readonly Grid _stage;
     private readonly Border _deviceFrame;
     private readonly Grid _frame;
@@ -16,10 +15,11 @@ internal sealed class WallpaperCropPage : ContentPage
     private readonly int _sourceWidth;
     private readonly int _sourceHeight;
     private readonly double _targetAspect;
+    private readonly TaskCompletionSource<Rect?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private double _frameW, _frameH;
     private double _scale, _minScale, _offX, _offY;
-    private double _startScale, _startX, _startY;
+    private double _startX, _startY;
     private bool _closing;
 
     public Task<Rect?> CropResult => _completion.Task;
@@ -30,7 +30,8 @@ internal sealed class WallpaperCropPage : ContentPage
         _sourceHeight = sourceHeight;
         _targetAspect = targetAspect;
 
-        _image = new Image { Source = ImageSource.FromFile(imagePath), Aspect = Aspect.Fill };
+        _image = new Image { Aspect = Aspect.Fill };
+        LoadPreview(imagePath);
         _imageHost = new AbsoluteLayout { IsClippedToBounds = true, Children = { _image } };
 
         // ---- Live preview of the home screen elements ----
@@ -64,7 +65,7 @@ internal sealed class WallpaperCropPage : ContentPage
 
         var hint = new Label
         {
-            Text = "Drag to move · Pinch to zoom",
+            Text = "Drag to move",
             FontSize = 12,
             TextColor = Color.FromArgb("#CCFFFFFF"),
             Shadow = shadow,
@@ -131,10 +132,6 @@ internal sealed class WallpaperCropPage : ContentPage
         var pan = new PanGestureRecognizer();
         pan.PanUpdated += OnPanUpdated;
         _frame.GestureRecognizers.Add(pan);
-
-        var pinch = new PinchGestureRecognizer();
-        pinch.PinchUpdated += OnPinchUpdated;
-        _frame.GestureRecognizers.Add(pinch);
 
         _stage = new Grid
         {
@@ -225,22 +222,27 @@ internal sealed class WallpaperCropPage : ContentPage
         _deviceFrame.HeightRequest = h + border * 2;
 
         _minScale = Math.Max(_frameW / _sourceWidth, _frameH / _sourceHeight);
+        _scale = _minScale;   // fixed: drag only
         if (first)
         {
-            _scale = _minScale;
             _offX = (_frameW - _sourceWidth * _scale) / 2;
             _offY = (_frameH - _sourceHeight * _scale) / 2;
         }
         ClampAndPlace();
     }
 
-    private void ClampAndPlace()
+    private void ClampAndPlace()   // after a size change
     {
-        _scale = Math.Clamp(_scale, _minScale, _minScale * 5);
+        _scale = _minScale;
+        AbsoluteLayout.SetLayoutBounds(_image, new Rect(0, 0, _sourceWidth * _scale, _sourceHeight * _scale));
+        ClampAndMove();
+    }
+    private void ClampAndMove()    // while dragging: no layout pass
+    {
         _offX = Math.Clamp(_offX, _frameW - _sourceWidth * _scale, 0);
         _offY = Math.Clamp(_offY, _frameH - _sourceHeight * _scale, 0);
-        AbsoluteLayout.SetLayoutBounds(_image,
-            new Rect(_offX, _offY, _sourceWidth * _scale, _sourceHeight * _scale));
+        _image.TranslationX = _offX;
+        _image.TranslationY = _offY;
     }
 
     private void OnPanUpdated(object? sender, PanUpdatedEventArgs e)
@@ -254,29 +256,18 @@ internal sealed class WallpaperCropPage : ContentPage
         {
             _offX = _startX + e.TotalX;
             _offY = _startY + e.TotalY;
-            ClampAndPlace();
+            ClampAndMove();
         }
     }
 
-    private void OnPinchUpdated(object? sender, PinchGestureUpdatedEventArgs e)
+    private async void LoadPreview(string path)
     {
-        if (e.Status == GestureStatus.Started)
-        {
-            _startScale = _scale;
-            _startX = _offX;
-            _startY = _offY;
-        }
-        else if (e.Status == GestureStatus.Running)
-        {
-            var newScale = Math.Clamp(_startScale * e.Scale, _minScale, _minScale * 5);
-            var ratio = newScale / _startScale;
-            var fx = e.ScaleOrigin.X * _frameW;
-            var fy = e.ScaleOrigin.Y * _frameH;
-            _scale = newScale;
-            _offX = fx - (fx - _startX) * ratio;
-            _offY = fy - (fy - _startY) * ratio;
-            ClampAndPlace();
-        }
+        byte[]? bytes = null;
+        try { bytes = await WallpaperService.LoadPreviewAsync(path, 2048); } catch { }
+
+        _image.Source = bytes is null
+            ? ImageSource.FromFile(path)                          // fallback: the original file
+            : ImageSource.FromStream(() => new MemoryStream(bytes));
     }
 
     // Visible region in source-image pixels.
@@ -295,13 +286,8 @@ internal sealed class WallpaperCropPage : ContentPage
         if (_closing)
             return;
         _closing = true;
-        try
-        {
-            await Navigation.PopModalAsync();
-        }
-        finally
-        {
-            _completion.TrySetResult(crop);
-        }
+
+        _completion.TrySetResult(crop);   // the caller starts working now, while the page animates out
+        try { await Navigation.PopModalAsync(); } catch { }
     }
 }

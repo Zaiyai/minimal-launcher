@@ -38,16 +38,23 @@ internal static class WallpaperService
                 if (wm is null)
                     return false;
 
+                var k = metrics is null ? 1.0 : Math.Max((double)metrics.WidthPixels / bitmap.Width,
+                                                          (double)metrics.HeightPixels / bitmap.Height);
+                using var scaled = k < 0.95
+                    ? Android.Graphics.Bitmap.CreateScaledBitmap(bitmap, (int)(bitmap.Width * k), (int)(bitmap.Height * k), true)
+                    : null;
+                var toSet = scaled ?? bitmap;
+
                 if (OperatingSystem.IsAndroidVersionAtLeast(24))
                 {
                     var which = includeLockScreen
                         ? Android.App.WallpaperManagerFlags.System | Android.App.WallpaperManagerFlags.Lock
                         : Android.App.WallpaperManagerFlags.System;
-                    wm.SetBitmap(bitmap, null, true, which);
+                    wm.SetBitmap(toSet, null, true, which);
                 }
                 else
                 {
-                    wm.SetBitmap(bitmap);
+                    wm.SetBitmap(toSet);
                 }
                 return true;
             }
@@ -58,6 +65,39 @@ internal static class WallpaperService
         });
 #else
         return Task.FromResult(false);
+#endif
+    }
+
+    public static Task<byte[]?> LoadPreviewAsync(string imagePath, int maxSide)
+    {
+#if ANDROID
+        return Task.Run<byte[]?>(() =>
+        {
+            try
+            {
+                var bounds = new Android.Graphics.BitmapFactory.Options { InJustDecodeBounds = true };
+                Android.Graphics.BitmapFactory.DecodeFile(imagePath, bounds);
+                var longSide = Math.Max(bounds.OutWidth, bounds.OutHeight);
+                if (longSide <= 0)
+                    return null;
+
+                var sample = 1;
+                while (longSide / (sample * 2) >= maxSide)
+                    sample *= 2;
+
+                var opts = new Android.Graphics.BitmapFactory.Options { InSampleSize = sample };
+                using var bmp = Android.Graphics.BitmapFactory.DecodeFile(imagePath, opts);
+                if (bmp is null)
+                    return null;
+
+                using var ms = new MemoryStream();
+                bmp.Compress(Android.Graphics.Bitmap.CompressFormat.Jpeg!, 88, ms);
+                return ms.ToArray();
+            }
+            catch { return null; }
+        });
+#else
+    return Task.FromResult<byte[]?>(null);
 #endif
     }
 }

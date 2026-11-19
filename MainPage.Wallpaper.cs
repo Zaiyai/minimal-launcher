@@ -100,7 +100,6 @@ public partial class MainPage
             var path = Path.Combine(WallpaperDir, _wallpaperId[6..]);
             if (File.Exists(path))
             {
-                WallpaperImage.Source = ImageSource.FromFile(path);
                 WallpaperImage.Source = ImageSource.FromStream(() => File.OpenRead(path));
                 WallpaperImage.IsVisible = true;
             }
@@ -493,47 +492,35 @@ public partial class MainPage
     // Your photos
     // ------------------------------------------------------------------
     private async void AddWallpaperPhoto()
+{
+    try
     {
-        try
-        {
-            var picked = await MediaPicker.Default.PickPhotoAsync();
-            if (picked is null)
-                return;
-
-            Directory.CreateDirectory(WallpaperDir);
-            var ext = Path.GetExtension(picked.FileName);
-            var name = $"{Guid.NewGuid():N}{(string.IsNullOrEmpty(ext) ? ".jpg" : ext)}";
-
-            await using (var src = await picked.OpenReadAsync())
-            await using (var dst = File.Create(Path.Combine(WallpaperDir, name)))
-                await src.CopyToAsync(dst);
+        var picked = await MediaPicker.Default.PickPhotoAsync();
+        if (picked is null)
+            return;
 
 #if ANDROID
-            var photoPath = Path.Combine(WallpaperDir, name);
-            var (imageWidth, imageHeight) = GetAndroidImageDimensions(photoPath);
-            var (screenWidth, screenHeight) = GetAndroidScreenDimensions();
-            var targetAspect = (double)screenWidth / screenHeight;
-            var cropPage = new WallpaperCropPage(photoPath, imageWidth, imageHeight, targetAspect);
-            await Navigation.PushModalAsync(cropPage);
-            var crop = await cropPage.CropResult;
-            if (crop is null)
-            {
-                File.Delete(photoPath);
-                return;
-            }
+        var name = await ImportWallpaperPhotoAsync(picked);
+        if (name is null)
+            return;
+#else
+        Directory.CreateDirectory(WallpaperDir);
+        var ext = Path.GetExtension(picked.FileName);
+        var name = $"{Guid.NewGuid():N}{(string.IsNullOrEmpty(ext) ? ".jpg" : ext)}";
 
-            await Task.Run(() => CropAndroidWallpaperPhoto(photoPath, crop.Value));
+        await using (var src = await picked.OpenReadAsync())
+        await using (var dst = File.Create(Path.Combine(WallpaperDir, name)))
+            await src.CopyToAsync(dst);
 #endif
 
-            BuildWallpaperList();
-            SelectWallpaper("photo:" + name);
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlertAsync("Couldn't add wallpaper", ex.Message, "OK");
-        }
+        BuildWallpaperList();
+        SelectWallpaper("photo:" + name);
     }
-
+    catch (Exception ex)
+    {
+        await DisplayAlertAsync("Couldn't add wallpaper", ex.Message, "OK");
+    }
+}
 #if ANDROID
     private static (int Width, int Height) GetAndroidImageDimensions(string path)
     {
@@ -554,32 +541,103 @@ public partial class MainPage
             Math.Max(1, metrics.HeightPixels));
     }
 
-    private static void CropAndroidWallpaperPhoto(string path, Rect crop)
-    {
-        using var source = ABitmapFactory.DecodeFile(path)
-            ?? throw new InvalidOperationException("The selected photo could not be opened.");
-        var left = Math.Clamp((int)Math.Round(crop.X), 0, source.Width - 1);
-        var top = Math.Clamp((int)Math.Round(crop.Y), 0, source.Height - 1);
-        var width = Math.Clamp((int)Math.Round(crop.Width), 1, source.Width - left);
-        var height = Math.Clamp((int)Math.Round(crop.Height), 1, source.Height - top);
-        using var cropped = ABitmap.CreateBitmap(source, left, top, width, height);
-        var temporaryPath = path + ".tmp";
+    private async Task<string?> ImportWallpaperPhotoAsync(FileResult picked)
+{
+    var ext = Path.GetExtension(picked.FileName);
+    var temp = Path.Combine(FileSystem.CacheDirectory,
+        Guid.NewGuid().ToString("N") + (string.IsNullOrEmpty(ext) ? ".jpg" : ext));
 
-        try
+    try
+    {
+        await using (var src = await picked.OpenReadAsync())
+        await using (var dst = File.Create(temp))
+            await src.CopyToAsync(dst);
+
+        var (imageWidth, imageHeight) = GetAndroidImageDimensions(temp);
+        var (screenWidth, screenHeight) = GetAndroidScreenDimensions();
+        var cropPage = new WallpaperCropPage(temp, imageWidth, imageHeight, (double)screenWidth / screenHeight);
+        await Navigation.PushModalAsync(cropPage);
+
+        var crop = await cropPage.CropResult;
+        if (crop is null)
+            return null;
+
+        Directory.CreateDirectory(WallpaperDir);
+        var name = $"{Guid.NewGuid():N}.jpg";
+        await Task.Run(() => SaveCroppedWallpaper(temp, crop.Value, Path.Combine(WallpaperDir, name), screenWidth, screenHeight));
+        return name;
+    }
+    finally
+    {
+        try { File.Delete(temp); } catch { }   // the working copy; only the small cropped JPEG is kept
+    }
+}
+
+// Decodes only the cropped region at about screen resolution and saves it as a JPEG:
+// far less work than decoding the whole photo and writing a full-size PNG.
+private static void SaveCroppedWallpaper(string sourcePath, Rect crop, string destPath, int screenW, int screenH)
+{
+    ABitmap? decoded = null;
+    try
+    {
+        using var decoder = Android.Graphics.BitmapRegionDecoder.NewInstance(sourcePath, false);
+        if (decoder is not null)
         {
-            using (var output = File.Create(temporaryPath))
-            {
-                if (!cropped.Compress(ABitmap.CompressFormat.Png!, 100, output))
-                    throw new IOException("The cropped photo could not be saved.");
-            }
-            File.Move(temporaryPath, path, true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
+            var l = Math.Clamp((int)Math.Round(crop.X), 0, decoder.Width - 1);
+            var t = Math.Clamp((int)Math.Round(crop.Y), 0, decoder.Height - 1);
+            var r = Math.Clamp((int)Math.Round(crop.Right), l + 1, decoder.Width);
+            var b = Math.Clamp((int)Math.Round(crop.Bottom), t + 1, decoder.Height);
+            var region = new ARect(l, t, r, b);
+
+            var sample = Math.Max(1, (int)Math.Floor(Math.Min(
+                (double)region.Width() / screenW,
+                (double)region.Height() / screenH)));
+
+            decoded = decoder.DecodeRegion(region, new ABitmapOptions { InSampleSize = sample });
         }
     }
+    catch
+    {
+        decoded = null;   // a format the region decoder can't read: use the slow path below
+    }
+
+    if (decoded is null)
+    {
+        using var full = ABitmapFactory.DecodeFile(sourcePath)
+            ?? throw new InvalidOperationException("The selected photo could not be opened.");
+        var left = Math.Clamp((int)Math.Round(crop.X), 0, full.Width - 1);
+        var top = Math.Clamp((int)Math.Round(crop.Y), 0, full.Height - 1);
+        var width = Math.Clamp((int)Math.Round(crop.Width), 1, full.Width - left);
+        var height = Math.Clamp((int)Math.Round(crop.Height), 1, full.Height - top);
+        decoded = ABitmap.CreateBitmap(full, left, top, width, height)
+            ?? throw new InvalidOperationException("The selected photo could not be cropped.");
+    }
+
+    using var source = decoded;
+
+    // Shrink to screen size when the crop is bigger (keeps the aspect; never smaller than the screen).
+    var k = Math.Max((double)screenW / source.Width, (double)screenH / source.Height);
+    using var scaled = k < 0.95
+        ? ABitmap.CreateScaledBitmap(source, (int)Math.Ceiling(source.Width * k), (int)Math.Ceiling(source.Height * k), true)
+        : null;
+    var final = scaled ?? source;
+
+    var temporaryPath = destPath + ".tmp";
+    try
+    {
+        using (var output = File.Create(temporaryPath))
+        {
+            if (!final.Compress(ABitmap.CompressFormat.Jpeg!, 92, output))
+                throw new IOException("The cropped photo could not be saved.");
+        }
+        File.Move(temporaryPath, destPath, true);
+    }
+    finally
+    {
+        if (File.Exists(temporaryPath))
+            File.Delete(temporaryPath);
+    }
+}
 #endif
 
     private async void DeleteWallpaperPhoto(string name)
