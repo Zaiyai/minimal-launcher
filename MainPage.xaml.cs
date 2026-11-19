@@ -154,10 +154,6 @@ public partial class MainPage : ContentPage
         MainActivity.SwipeMoved += OnWidgetSwipeMoved;
         MainActivity.SwipeEnded -= OnWidgetSwipeEnded;
         MainActivity.SwipeEnded += OnWidgetSwipeEnded;
-        MainActivity.ActivityStarted -= OnActivityStarted;
-        MainActivity.ActivityStarted += OnActivityStarted;
-        MainActivity.ActivityStopped -= OnActivityStopped;
-        MainActivity.ActivityStopped += OnActivityStopped;
         MainActivity.ActivityResultReceived -= OnPhotoPicked;
         MainActivity.ActivityResultReceived += OnPhotoPicked;
 #endif
@@ -184,6 +180,7 @@ public partial class MainPage : ContentPage
         PositionEdgeZone();
         ApplyGestureExclusion();
         SetReveal(0);
+        StartWidgets();
         if (_appsSignature.Length == 0)       // first load only; later resumes come through Activated
             _ = RefreshAppsAsync();
 
@@ -218,6 +215,7 @@ public partial class MainPage : ContentPage
         this.AbortAnimation("collapse");
         SetHoldProgress(0);
         SetReveal(0);
+        StopWidgets();
 
         if (Window is not null)
             Window.Activated -= OnWindowActivated;
@@ -230,6 +228,7 @@ public partial class MainPage : ContentPage
         {
             RefreshDefaultButton();
             _ = RefreshAppsAsync();
+            StartLiveData();
         });
     }
 
