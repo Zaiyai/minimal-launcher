@@ -158,6 +158,8 @@ public partial class MainPage : ContentPage
         MainActivity.ActivityStarted += OnActivityStarted;
         MainActivity.ActivityStopped -= OnActivityStopped;
         MainActivity.ActivityStopped += OnActivityStopped;
+        MainActivity.ActivityResultReceived -= OnPhotoPicked;
+        MainActivity.ActivityResultReceived += OnPhotoPicked;
 #endif
 
         Root.SizeChanged += (_, _) =>

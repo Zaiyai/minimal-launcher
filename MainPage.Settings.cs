@@ -863,7 +863,7 @@ public partial class MainPage
         return button;
     }
 
-    private sealed class GearDrawable : IDrawable
+    internal sealed class GearDrawable : IDrawable
     {
         public void Draw(ICanvas canvas, RectF rect)
         {
