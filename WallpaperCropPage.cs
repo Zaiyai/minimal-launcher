@@ -17,6 +17,8 @@ internal sealed class WallpaperCropPage : ContentPage
     private readonly double _targetAspect;
     private readonly TaskCompletionSource<Rect?> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task Closed => _closed.Task;
     private double _frameW, _frameH;
     private double _scale, _minScale, _offX, _offY;
     private double _startX, _startY;
@@ -185,7 +187,10 @@ internal sealed class WallpaperCropPage : ContentPage
     {
         base.OnDisappearing();
         if (!_closing)
+        {
             _completion.TrySetResult(null);
+            _closed.TrySetResult();
+        }
     }
 
     // Frame = largest rectangle of the target aspect that fits the page.
@@ -288,6 +293,8 @@ internal sealed class WallpaperCropPage : ContentPage
         _closing = true;
 
         _completion.TrySetResult(crop);   // the caller starts working now, while the page animates out
-        try { await Navigation.PopModalAsync(); } catch { }
+        try { await Navigation.PopModalAsync(); }
+        catch { }
+        finally { _closed.TrySetResult(); }
     }
 }
