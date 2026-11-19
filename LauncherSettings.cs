@@ -23,8 +23,23 @@ internal static class LauncherSettings
         ["show_date"] = true,
         ["ReduceMotion"] = false,
         ["wallpaper_dim"] = 0.5,
+        ["font_family"] = "Inter",
+        ["imported_font_path"] = "",
+        ["imported_font_alias"] = "",
     };
     private static readonly Dictionary<string, object> Cache = new();
+
+    static LauncherSettings()
+    {
+        const string fontMigrationKey = "font_family_migration";
+        if (Preferences.Default.Get(fontMigrationKey, 0) < 1)
+        {
+            var family = Preferences.Default.Get("font_family", string.Empty);
+            if (string.IsNullOrEmpty(family) || family == "JetBrainsMonoRegular")
+                Preferences.Default.Set("font_family", "Inter");
+            Preferences.Default.Set(fontMigrationKey, 1);
+        }
+    }
 
     private static T Get<T>(string key)
     {
@@ -82,4 +97,7 @@ internal static class LauncherSettings
     public static int Accent { get => Get<int>("accent"); set => Set("accent", value); }
     public static bool ShowDate { get => Get<bool>("show_date"); set => Set("show_date", value); }
     public static bool ReduceMotion { get => Get<bool>("ReduceMotion"); set => Set("ReduceMotion", value); }
+    public static string FontFamily { get => Get<string>("font_family"); set => Set("font_family", value); }
+    public static string ImportedFontPath { get => Get<string>("imported_font_path"); set => Set("imported_font_path", value); }
+    public static string ImportedFontAlias { get => Get<string>("imported_font_alias"); set => Set("imported_font_alias", value); }
 }
