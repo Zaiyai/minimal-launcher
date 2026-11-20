@@ -509,6 +509,8 @@ public partial class MainPage : ContentPage
         if (!_gestureActive || _apps.Count == 0)
             return;
 
+        StepFingerFilter(now, dt);
+
         var slack = FineZone * ScrollSensitivity * TravelGain;
 
         // 1) Past the fine zone the list keeps moving on its own, so a long list stays reachable.
@@ -529,11 +531,12 @@ public partial class MainPage : ContentPage
         // 2) Finger idle: snap the list so an app sits exactly on the target line.
         else if (!_snapped && (now - _lastMoveUtc).TotalSeconds > SnapIdleSeconds)
         {
-            var snapped = Math.Clamp(Math.Round(_scrollTarget / Pitch) * Pitch, 0, MaxScroll);
+            var snapped = SnapToItem(_scrollTarget);          // was Math.Round(...)
             _scrollBase += snapped - _scrollTarget;
             UpdateScrollTarget();
             _snapped = true;
         }
+
 
         // 3) Ease the visible position toward the target (this is the "heavy" dampened feel).
         var diff = _scrollTarget - _scroll;
@@ -547,7 +550,7 @@ public partial class MainPage : ContentPage
 
         // 4) Hold-to-launch ring: only counts while the column is open and the list is at rest.
         var settled = Math.Abs(_scrollTarget - _scroll) < 1.0;
-        if (!settled || _reveal < CommitThreshold)
+        if (!settled || _reveal < CommitThreshold || FingerSpeed(now) > HoldMaxSpeed)
         {
             RestartHold();
             return;
