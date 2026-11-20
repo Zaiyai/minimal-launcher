@@ -14,6 +14,7 @@ public partial class MainPage
     private List<string> _favoriteKeys = new();        // ordered "package/class" keys; _apps is built from this
     private Catalog? _drawerCatalog, _editorCatalog;
     private bool _firstRunChecked;
+    
     private readonly Dictionary<string, View> _favTiles = new();   // tiles currently in "YOUR LIST"
 
     // Built once per app list; filtering only toggles IsVisible.
@@ -404,12 +405,6 @@ public partial class MainPage
         if (WidgetHost.IsVisible)
         {
             _ = CloseSheet(WidgetHost, WidgetSheet, WidgetScrim);
-            return true;
-        }
-
-        if (WallpaperHost.IsVisible)
-        {
-            _ = CloseSheet(WallpaperHost, WallpaperSheet, WallpaperScrim);
             return true;
         }
         
