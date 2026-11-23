@@ -213,12 +213,21 @@ public partial class MainPage
         if (DefaultCards.Children.Count > 0)
             return;
 
+        var index = 0;
         foreach (var b in BuiltIns)
         {
             var id = b.Id;
             var entry = $"builtin:{id}";
-            DefaultCards.Add(MakeWidgetCard(b.Title, b.Blurb, null, false,
-                () => _widgetStack.Contains(entry), () => ToggleBuiltIn(id), _defaultStates));
+            var card = MakeWidgetCard(b.Title, b.Blurb, null, false,
+                () => _widgetStack.Contains(entry), () => ToggleBuiltIn(id), _defaultStates);
+
+            // Two cards per row; add rows only as the catalog grows.
+            var row = index / 2;
+            while (DefaultCards.RowDefinitions.Count <= row)
+                DefaultCards.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+
+            DefaultCards.Add(card, index % 2, row);
+            index++;
         }
     }
 
@@ -262,7 +271,6 @@ public partial class MainPage
 
         var card = new Border
         {
-            WidthRequest = 156,
             Padding = 14,
             BackgroundColor = Color.FromArgb("#1C1C1E"),
             StrokeShape = new RoundRectangle { CornerRadius = 18 },

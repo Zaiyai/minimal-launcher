@@ -633,11 +633,10 @@
                                    FontSize="13"
                                    CharacterSpacing="1.5"
                                    TextColor="#6C6C70"/>
-                            <ScrollView Orientation="Horizontal"
-                                        HorizontalScrollBarVisibility="Never">
-                                <HorizontalStackLayout x:Name="DefaultCards"
-                                                       Spacing="10"/>
-                            </ScrollView>
+                            <Grid x:Name="DefaultCards"
+                                  ColumnDefinitions="*,*"
+                                  ColumnSpacing="10"
+                                  RowSpacing="10"/>
                         </VerticalStackLayout>
                     </ScrollView>
 
