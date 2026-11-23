@@ -638,23 +638,6 @@
                                 <HorizontalStackLayout x:Name="DefaultCards"
                                                        Spacing="10"/>
                             </ScrollView>
-
-                            <Label Text="OTHER APPS"
-                                   Margin="0,24,0,4"
-                                   FontFamily="JetBrainsMonoRegular"
-                                   FontSize="13"
-                                   CharacterSpacing="1.5"
-                                   TextColor="#6C6C70"/>
-                            <Label Text="Blank 4×4 space an app fills with its own widget"
-                                   Margin="0,0,0,8"
-                                   FontFamily="JetBrainsMonoRegular"
-                                   FontSize="12"
-                                   TextColor="#8A8A8A"/>
-                            <ScrollView Orientation="Horizontal"
-                                        HorizontalScrollBarVisibility="Never">
-                                <HorizontalStackLayout x:Name="AppCards"
-                                                       Spacing="10"/>
-                            </ScrollView>
                         </VerticalStackLayout>
                     </ScrollView>
 

@@ -14,6 +14,7 @@ public partial class MainPage
     private double CenterFraction => LauncherSettings.CenterFraction;
     private int VisibleHalf => (LauncherSettings.VisibleApps - 1) / 2;
     private double HoldMoveTolerance => LauncherSettings.HoldTolerance;
+    private double ScrimMax(View scrim) => scrim == WallpaperScrim ? 0.01 : 1;
 
     private static readonly Color[] ThemeColors =
     {
@@ -903,7 +904,7 @@ public partial class MainPage
             case GestureStatus.Running:
                 var y = Math.Max(0, e.TotalY);
                 sheet.TranslationY = y;
-                scrim.Opacity = 1 - Math.Clamp(y / (Root.Height * 0.5), 0, 1);
+                scrim.Opacity = (1 - Math.Clamp(y / (Root.Height * 0.5), 0, 1)) * ScrimMax(scrim);
 
                 var now = Environment.TickCount64;
                 if (now > _panLastMs)
@@ -971,7 +972,7 @@ public partial class MainPage
         _insetsKnown = true;
         return true;
 #else
-    return false;
+        return false;
 #endif
     }
 
@@ -1012,7 +1013,7 @@ public partial class MainPage
         if (LauncherSettings.ReduceMotion)
         {
             sheet.TranslationY = 0;
-            scrim.Opacity = 1;
+            scrim.Opacity = ScrimMax(scrim);
             return;
         }
 
@@ -1020,7 +1021,7 @@ public partial class MainPage
         scrim.Opacity = 0;
         await Task.WhenAll(
             sheet.TranslateToAsync(0, 0, SheetMs, Easing.CubicOut),
-            scrim.FadeToAsync(1, SheetMs));
+            scrim.FadeToAsync(ScrimMax(scrim), SheetMs));
     }
 
     private async Task CloseSheet(View host, View sheet, View scrim)
@@ -1052,11 +1053,11 @@ public partial class MainPage
         if (LauncherSettings.ReduceMotion)
         {
             sheet.TranslationY = 0;
-            scrim.Opacity = 1;
+            scrim.Opacity = ScrimMax(scrim);
             return;
         }
         _ = sheet.TranslateToAsync(0, 0, 150, Easing.CubicOut);
-        _ = scrim.FadeToAsync(1, 150);
+        _ = scrim.FadeToAsync(ScrimMax(scrim), 150);
     }
 
     // Left-handed mirroring, navigation insets, edge width, handle visibility.

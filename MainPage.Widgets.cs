@@ -9,11 +9,10 @@ public partial class MainPage
     private const string NotesKey = "quick_notes";
     private const double WidgetSize = 250;   // dp: the 4×4 slot
 
-    // A stack entry is "builtin:<id>" or "native:<appWidgetId>|<package>|<label>".
+    // A stack entry is "builtin:<id>".
     private readonly List<string> _widgetStack = new();
     private readonly Dictionary<string, View> _widgetViews = new();   // cache so swiping doesn't rebuild widgets
     private readonly List<(Func<bool> On, Label Text, Border Chip)> _defaultStates = new();
-    private readonly List<(Func<bool> On, Label Text, Border Chip)> _appStates = new();
     private int _widgetPage;
 
     private sealed record BuiltIn(string Id, string Title, string Blurb, Func<View> Build);
@@ -31,39 +30,51 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private void LoadWidgetStack()
     {
+        var saved = Preferences.Default.Get(WidgetStackKey, string.Empty)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
         _widgetStack.Clear();
-        _widgetStack.AddRange(Preferences.Default.Get(WidgetStackKey, string.Empty)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        _widgetStack.AddRange(saved.Where(e => e.StartsWith("builtin:")));
+
+        // Widgets from other apps are no longer supported: drop them and free their slots.
+        var removed = saved.Where(e => !e.StartsWith("builtin:")).ToList();
+        if (removed.Count > 0)
+        {
+            SaveWidgetStack();
+            ReleaseOldAppWidgets(removed);
+        }
+
+        ShowWidgetPage(0);   // draw the saved stack on the home screen right away
     }
 
     private void SaveWidgetStack() =>
         Preferences.Default.Set(WidgetStackKey, string.Join('\n', _widgetStack));
 
-    private void StartWidgets()
+    // One-time cleanup of the widget slots this launcher used to hold for other apps.
+    private static void ReleaseOldAppWidgets(IEnumerable<string> removed)
     {
 #if ANDROID
-    StartHostListening();
-    PruneDeadWidgets();
+        try
+        {
+            var host = new Android.Appwidget.AppWidgetHost(Android.App.Application.Context, 0x4D4C);
+            foreach (var entry in removed.Where(e => e.StartsWith("native:")))
+                if (int.TryParse(entry[7..].Split('|')[0], out var id))
+                    host.DeleteAppWidgetId(id);
+        }
+        catch { }
 #endif
+    }
+
+    private void StartWidgets()
+    {
         ShowWidgetPage(_widgetPage);
         StartLiveData();
     }
 
-
     private void StopWidgets() => StopLiveData();
 
-    private static (int Id, string Pkg, string Label) ParseNative(string entry)
-    {
-        var p = entry[7..].Split('|');
-        return (p.Length > 0 && int.TryParse(p[0], out var id) ? id : -1,
-                p.Length > 1 ? p[1] : string.Empty,
-                p.Length > 2 ? p[2] : "Widget");
-    }
-
     private static string WidgetTitle(string entry) =>
-        entry.StartsWith("builtin:")
-            ? BuiltIns.FirstOrDefault(b => b.Id == entry[8..])?.Title ?? "Widget"
-            : ParseNative(entry).Label;
+        BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Title ?? "Widget";
 
     // ------------------------------------------------------------------
     // Home screen stack
@@ -117,48 +128,10 @@ public partial class MainPage
         if (_widgetViews.TryGetValue(entry, out var cached))
             return cached;
 
-        View view = entry.StartsWith("builtin:")
-            ? BuiltIns.FirstOrDefault(b => b.Id == entry[8..])?.Build() ?? new Grid()
-            : BuildNativeWidget(entry);
-
+        View view = BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Build() ?? new Grid();
         return _widgetViews[entry] = view;
     }
 
-    private View BuildNativeWidget(string entry)
-    {
-        var host = new NativeWidgetView { WidthRequest = WidgetSize, HeightRequest = WidgetSize };
-#if ANDROID
-    var (id, _, _) = ParseNative(entry);
-    if (id >= 0)
-    {
-        StartHostListening();   // must be listening before the view exists
-        var info = _widgetMgr!.GetAppWidgetInfo(id);
-        var ctx = Platform.CurrentActivity ?? (Android.Content.Context)Android.App.Application.Context;
-
-        if (info is not null && _widgetHost!.CreateView(ctx, id, info) is { } hv)
-        {
-            SetWidgetOptions(id);
-
-            var size = (int)WidgetSize;
-            if (OperatingSystem.IsAndroidVersionAtLeast(31))
-            {
-                hv.UpdateAppWidgetSize(new Android.OS.Bundle(),
-                    new List<Android.Util.SizeF> { new Android.Util.SizeF(size, size) });
-            }
-            else
-            {
-#pragma warning disable CA1422
-                hv.UpdateAppWidgetSize(null, size, size, size, size);
-#pragma warning restore CA1422
-            }
-
-            host.Native = hv;
-            Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(400), () => NudgeProvider(id));
-        }
-    }
-#endif
-        return host;
-    }
     // ------------------------------------------------------------------
     // Add / remove
     // ------------------------------------------------------------------
@@ -184,14 +157,6 @@ public partial class MainPage
 
         _widgetStack.RemoveAt(index);
         _widgetViews.Remove(entry);
-#if ANDROID
-        if (entry.StartsWith("native:"))
-        {
-            var (id, _, _) = ParseNative(entry);
-            if (id >= 0)
-                _widgetHost?.DeleteAppWidgetId(id);
-        }
-#endif
         CommitWidgets(Math.Min(_widgetPage, _widgetStack.Count - 1));
     }
 
@@ -206,14 +171,10 @@ public partial class MainPage
     // ------------------------------------------------------------------
     // The sheet
     // ------------------------------------------------------------------
-
-
     private void OnWidgetDone(object? sender, EventArgs e) => CloseOverlays();
     private void OnWidgetScrimTapped(object? sender, TappedEventArgs e) => CloseOverlays();
     private void OnWidgetPan(object? sender, PanUpdatedEventArgs e) =>
         PanSheet(WidgetSheet, WidgetScrim, e, () => CloseOverlays());
-
-
 
     // "1 · Weather  −" chips: tap one to remove it from the stack.
     private void RebuildStackChips()
@@ -238,62 +199,13 @@ public partial class MainPage
         }
     }
 
-
-    // ------------------------------------------------------------------
-    // The sheet: content loads after the slide-up finishes
-    // ------------------------------------------------------------------
-    private int _catalogGen;
-    private string _appCardsKey = string.Empty;
-
-    private async Task LoadWidgetCatalogAsync()
+    // Builds the sheet's cards; called after the slide-up finishes.
+    private Task LoadWidgetCatalogAsync()
     {
-        var gen = ++_catalogGen;
-
         BuildDefaultCards();
         RebuildStackChips();
         UpdateWidgetStates();
-#if ANDROID
-        EnsureWidgetHost();
-        var mgr = _widgetMgr!;
-        var apps = _allApps;
-        var options = await Task.Run(() => QueryWidgetOptions(mgr, apps));   // binder calls stay off the UI thread
-        if (gen != _catalogGen || !WidgetHost.IsVisible)
-            return;
-
-        var key = string.Join('|', options.Select(o => o.App.PackageName));
-        if (key == _appCardsKey && AppCards.Children.Count > 0)
-        {
-            UpdateWidgetStates();   // same list as last time: nothing to rebuild
-            return;
-        }
-
-        _appCardsKey = string.Empty;
-        AppCards.Children.Clear();
-        _appStates.Clear();
-
-        foreach (var o in options)
-        {
-            var pkg = o.App.PackageName;
-            var info = o.Info;
-            var icon = MakeIconTile(o.App, 40);
-            icon.HorizontalOptions = LayoutOptions.Start;
-
-            AppCards.Add(MakeWidgetCard(o.App.Label, "4×4 · widget space", icon, true,
-                () => _widgetStack.Any(e => e.StartsWith("native:") && ParseNative(e).Pkg == pkg),
-                () => ToggleNative(pkg, info),
-                _appStates));
-
-            await Task.Yield();          // one card per frame
-            if (gen != _catalogGen)
-                return;
-        }
-
-        if (options.Count == 0)
-            AppCards.Add(Mono("No 4×4 widgets found", 12, "#6C6C70"));
-
-        _appCardsKey = key;
-        UpdateWidgetStates();
-#endif
+        return Task.CompletedTask;
     }
 
     private void BuildDefaultCards()
@@ -310,11 +222,9 @@ public partial class MainPage
         }
     }
 
-
-
     private void UpdateWidgetStates()
     {
-        foreach (var (on, text, chip) in _defaultStates.Concat(_appStates).ToList())
+        foreach (var (on, text, chip) in _defaultStates)
         {
             var added = on();
             text.Text = added ? "Added" : "Add";
@@ -378,8 +288,8 @@ public partial class MainPage
     };
 
     private bool AnySheetOpen =>
-    DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible ||
-    FontShopHost.IsVisible || WidgetHost.IsVisible || WallpaperHost.IsVisible || IntroHost.IsVisible;
+        DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible ||
+        WidgetHost.IsVisible || WallpaperHost.IsVisible || IntroHost.IsVisible;
 
     private void OnWidgetSwipeMoved(float dx)
     {
@@ -427,9 +337,9 @@ public partial class MainPage
     private void HookWidgetSwipe()
     {
 #if ANDROID
-    if (WidgetStack.Handler?.PlatformView is Android.Views.View v)
-        MainActivity.SwipeArea = v;
-    MainActivity.SwipeEnabled = () => _widgetStack.Count > 1 && !AnySheetOpen;
+        if (WidgetStack.Handler?.PlatformView is Android.Views.View v)
+            MainActivity.SwipeArea = v;
+        MainActivity.SwipeEnabled = () => _widgetStack.Count > 1 && !AnySheetOpen;
 #endif
     }
 
@@ -539,242 +449,4 @@ public partial class MainPage
         root.Add(entry, 0, 2);
         return root;
     }
-
-    // ------------------------------------------------------------------
-    // Android: AppWidgetHost plumbing for other apps' widgets
-    // ------------------------------------------------------------------
-#if ANDROID
-    private const int WidgetHostId = 0x4D4C;
-    private const int ReqBind = 2001, ReqConfigure = 2002;
-
-    private Android.Appwidget.AppWidgetHost? _widgetHost;
-    private Android.Appwidget.AppWidgetManager? _widgetMgr;
-    private int _pendingWidgetId = -1;
-
-    private bool _hostListening;
-
-
-    private sealed record WidgetOption(AppEntry App, Android.Appwidget.AppWidgetProviderInfo Info);
-
-    // Android sizes: n cells = 70n - 30 dp. The small tolerance absorbs px rounding (250dp can read as 250.1).
-    private static int Cells(double dp) => (int)Math.Ceiling((dp + 30) / 70.0 - 0.05);
-
-    // Strict: the widget's default size must be exactly 4×4.
-    private static (int Min, int Max) CellRange(int defaultPx, int minResizePx, int maxResizePx, bool resizable, float density)
-{
-    var def = Cells(defaultPx / density);
-    if (!resizable)
-        return (def, def);
-
-    var min = minResizePx > 0 && minResizePx < defaultPx ? Cells(minResizePx / density) : def;
-    var max = maxResizePx > 0 ? Cells(maxResizePx / density) : int.MaxValue;   // 0 = no limit
-    return (Math.Min(min, def), Math.Max(max, def));
-}
-
-private void StartHostListening()
-{
-    EnsureWidgetHost();
-    if (_hostListening)
-        return;
-
-    try { _widgetHost!.StartListening(); _hostListening = true; } catch { }
-}
-
-private void StopHostListening()
-{
-    if (!_hostListening)
-        return;
-
-    try { _widgetHost?.StopListening(); } catch { }
-    _hostListening = false;
-}
-
-private void OnActivityStarted() => Dispatcher.Dispatch(() =>
-{
-    StartHostListening();
-    foreach (var e in _widgetStack.Where(e => e.StartsWith("native:")))
-        NudgeProvider(ParseNative(e).Id);
-});
-
-private void OnActivityStopped() => Dispatcher.Dispatch(StopHostListening);
-
-// Entries whose widget id no longer exists (app uninstalled, data cleared) would stay blank forever.
-private void PruneDeadWidgets()
-{
-    EnsureWidgetHost();
-    var dead = _widgetStack
-        .Where(e => e.StartsWith("native:"))
-        .Where(e => ParseNative(e).Id < 0 || _widgetMgr!.GetAppWidgetInfo(ParseNative(e).Id) is null)
-        .ToList();
-
-    if (dead.Count == 0)
-        return;
-
-    foreach (var e in dead)
-    {
-        _widgetStack.Remove(e);
-        _widgetViews.Remove(e);
-    }
-    SaveWidgetStack();
-}
-
-private void SetWidgetOptions(int id)
-{
-    try
-    {
-        var o = new Android.OS.Bundle();
-        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMinWidth, (int)WidgetSize);
-        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMinHeight, (int)WidgetSize);
-        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMaxWidth, (int)WidgetSize);
-        o.PutInt(Android.Appwidget.AppWidgetManager.OptionAppwidgetMaxHeight, (int)WidgetSize);
-        _widgetMgr?.UpdateAppWidgetOptions(id, o);
-    }
-    catch { }
-}
-
-// Asks the widget's app to push a fresh update to this host.
-private void NudgeProvider(int id)
-{
-    try
-    {
-        var info = _widgetMgr?.GetAppWidgetInfo(id);
-        if (info?.Provider is null)
-            return;
-
-        var intent = new Android.Content.Intent(Android.Appwidget.AppWidgetManager.ActionAppwidgetUpdate);
-        intent.SetComponent(info.Provider);
-        intent.PutExtra(Android.Appwidget.AppWidgetManager.ExtraAppwidgetIds, new[] { id });
-        Android.App.Application.Context.SendBroadcast(intent);
-    }
-    catch { }
-}
-
-// True when 4×4 sits inside the range the widget can be sized to.
-private static bool FitsFourByFour(Android.Appwidget.AppWidgetProviderInfo p, float density)
-{
-    var mode = (int)p.ResizeMode;
-    var canH = (mode & 1) != 0;
-    var canV = (mode & 2) != 0;
-
-    int maxW = 0, maxH = 0;
-    if (OperatingSystem.IsAndroidVersionAtLeast(31))
-    {
-        maxW = p.MaxResizeWidth;
-        maxH = p.MaxResizeHeight;
-    }
-
-    var w = CellRange(p.MinWidth, p.MinResizeWidth, maxW, canH, density);
-    var h = CellRange(p.MinHeight, p.MinResizeHeight, maxH, canV, density);
-    return w.Min <= 4 && 4 <= w.Max && h.Min <= 4 && 4 <= h.Max;
-}
-
-    private static List<WidgetOption> QueryWidgetOptions(Android.Appwidget.AppWidgetManager mgr, List<AppEntry> apps)
-    {
-        var ctx = Android.App.Application.Context;
-        var pm = ctx.PackageManager!;
-        var density = ctx.Resources?.DisplayMetrics?.Density ?? 1f;
-        var self = ctx.PackageName;
-        var result = new List<WidgetOption>();
-
-        if (mgr.InstalledProviders is not { } providers)
-            return result;
-
-        foreach (var g in providers
-            .Where(p => p.Provider?.PackageName is { } name && name != self
-                        && ((int)p.WidgetCategory & 1) != 0 && FitsFourByFour(p, density))
-            .GroupBy(p => p.Provider!.PackageName!))
-        {
-            var info = g.OrderBy(p => Math.Abs(Cells(p.MinWidth / density) - 4) + Math.Abs(Cells(p.MinHeight / density) - 4)).First();
-            var app = apps.FirstOrDefault(a => a.PackageName == g.Key)
-                      ?? new AppEntry(info.LoadLabel(pm) ?? g.Key, g.Key, string.Empty, null);
-            result.Add(new WidgetOption(app, info));
-        }
-
-        return result.OrderBy(o => o.App.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
-    }
-
-    private void EnsureWidgetHost()
-    {
-        var ctx = Android.App.Application.Context;
-        _widgetMgr ??= Android.Appwidget.AppWidgetManager.GetInstance(ctx);
-        _widgetHost ??= new Android.Appwidget.AppWidgetHost(ctx, WidgetHostId);
-    }
-
-    private void ToggleNative(string pkg, Android.Appwidget.AppWidgetProviderInfo info)
-    {
-        var existing = _widgetStack.FirstOrDefault(e => e.StartsWith("native:") && ParseNative(e).Pkg == pkg);
-        if (existing is not null)
-            RemoveWidget(existing);
-        else
-            AddNativeWidget(info);
-    }
-
-    // 1) allocate an id  2) bind it (system may ask the user)  3) run the widget's config screen, if any  4) add to the stack
-    private void AddNativeWidget(Android.Appwidget.AppWidgetProviderInfo info)
-    {
-        EnsureWidgetHost();
-        _pendingWidgetId = _widgetHost!.AllocateAppWidgetId();
-
-        if (_widgetMgr!.BindAppWidgetIdIfAllowed(_pendingWidgetId, info.Provider))
-        {
-            ConfigureOrFinish(_pendingWidgetId);
-            return;
-        }
-
-        var intent = new Android.Content.Intent(Android.Appwidget.AppWidgetManager.ActionAppwidgetBind);
-        intent.PutExtra(Android.Appwidget.AppWidgetManager.ExtraAppwidgetId, _pendingWidgetId);
-        intent.PutExtra(Android.Appwidget.AppWidgetManager.ExtraAppwidgetProvider, info.Provider);
-        Platform.CurrentActivity?.StartActivityForResult(intent, ReqBind);
-    }
-
-    private void ConfigureOrFinish(int id)
-    {
-        var info = _widgetMgr!.GetAppWidgetInfo(id);
-        if (info?.Configure is not null && Platform.CurrentActivity is { } activity)
-            _widgetHost!.StartAppWidgetConfigureActivityForResult(activity, id, 0, ReqConfigure, null);
-        else
-            FinishAddWidget(id);
-    }
-
-    // Wired to MainActivity.ActivityResultReceived in the constructor.
-    private void OnWidgetActivityResult(int requestCode, Android.App.Result resultCode, Android.Content.Intent? data)
-    {
-        if (requestCode != ReqBind && requestCode != ReqConfigure)
-            return;
-
-        var id = _pendingWidgetId;
-        if (id < 0)
-            return;
-
-        if (resultCode != Android.App.Result.Ok)
-        {
-            _widgetHost?.DeleteAppWidgetId(id);   // user cancelled
-            _pendingWidgetId = -1;
-            return;
-        }
-
-        Dispatcher.Dispatch(() =>
-        {
-            if (requestCode == ReqBind)
-                ConfigureOrFinish(id);
-            else
-                FinishAddWidget(id);
-        });
-    }
-
-    private void FinishAddWidget(int id)
-    {
-        _pendingWidgetId = -1;
-        var info = _widgetMgr?.GetAppWidgetInfo(id);
-        var pkg = info?.Provider?.PackageName ?? string.Empty;
-
-        var label = _allApps.FirstOrDefault(a => a.PackageName == pkg)?.Label
-                    ?? info?.LoadLabel(Android.App.Application.Context.PackageManager)
-                    ?? "Widget";
-        label = label.Replace('|', ' ');
-        SetWidgetOptions(id);
-        _widgetStack.Add($"native:{id}|{pkg}|{label}");
-        CommitWidgets(_widgetStack.Count - 1);
-    }
-#endif
 }
