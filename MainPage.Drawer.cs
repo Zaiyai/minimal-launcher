@@ -143,7 +143,7 @@ public partial class MainPage
         var label = new Label
         {
             Text = app.Label.ToUpperInvariant(),
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 10,
             TextColor = Color.FromArgb("#8A8A8A"),
             HorizontalTextAlignment = TextAlignment.Center,
@@ -192,7 +192,8 @@ public partial class MainPage
             var letter = new Label
             {
                 Text = group.Key,
-                FontFamily = "JetBrainsMonoBold",
+                FontFamily = LauncherSettings.FontFamily,
+                FontAttributes = FontAttributes.Bold,
                 FontSize = inlineLetter ? 16 : 14,
                 TextColor = Color.FromArgb("#8A8A8A"),
                 VerticalOptions = LayoutOptions.Start
@@ -369,7 +370,8 @@ public partial class MainPage
             {
                 Text = "-",
                 TextColor = Colors.Black,
-                FontFamily = "JetBrainsMonoBold",
+                FontFamily = LauncherSettings.FontFamily,
+                FontAttributes = FontAttributes.Bold,
                 FontSize = 14,
                 HorizontalOptions = LayoutOptions.Center,
                 VerticalOptions = LayoutOptions.Center

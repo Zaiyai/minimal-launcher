@@ -53,7 +53,7 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private static View BuildWeather()
     {
-        var temp = new Label { Text = "--°", FontFamily = "RobotoThin", FontSize = 56, TextColor = Colors.White };
+        var temp = new Label { Text = "--°", FontFamily = LauncherSettings.FontFamily, FontSize = 56, TextColor = Colors.White };
         var cond = Mono("Loading…", 13, bold: true);
         var hl = Mono(" ", 10, "#8A8A8A");
 

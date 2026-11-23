@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
+using System.Net.Http;
 
 namespace MinimalLauncher;
 
@@ -29,6 +30,18 @@ public partial class MainPage
     private static readonly Color Muted = Color.FromArgb("#8A8A8A");
 
     private readonly List<Action> _settingsSync = new();   // re-read values + accent into the controls
+    private readonly Button[] _fontQuickButtons = new Button[2];
+    private bool _isFontOperationInProgress;
+    private static readonly FilePickerFileType FontFileTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        [DevicePlatform.Android] = new[]
+        {
+            "font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"
+        },
+        [DevicePlatform.iOS] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
+        [DevicePlatform.MacCatalyst] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
+        [DevicePlatform.WinUI] = new[] { ".ttf", ".otf" }
+    });
 
     private static void Tick()
     {
@@ -144,6 +157,8 @@ public partial class MainPage
             ToggleRow("Show status bar", () => LauncherSettings.ShowStatusBar, v => LauncherSettings.ShowStatusBar = v),
             ToggleRow("Reduce motion", () => LauncherSettings.ReduceMotion, v => LauncherSettings.ReduceMotion = v));
 
+        Section("TYPEFACE", FontQuickChoices());
+
         Section("HELP",
             ActionButton("Replay intro hint", (_, _) => ShowIntro()),
             ActionButton("Reset to defaults", (_, _) =>
@@ -152,12 +167,465 @@ public partial class MainPage
                 _wallpaperDim = LauncherSettings.WallpaperDim;
                 ApplyDim();
                 ApplySettings();
+                ApplyFontFamilyToTree();
                 SyncSettingsUi();
             }));
 
         EdgeZone.SizeChanged += (_, _) => ApplyGestureExclusion();   // exclusion rect follows the edge width
         SyncSettingsUi();
         ApplySettings();
+    }
+
+    private Grid FontQuickChoices()
+    {
+        _fontQuickButtons[0] = FontQuickButton("Inter", "Inter");
+        _fontQuickButtons[1] = FontQuickButton("Manrope", "Manrope");
+        var importButton = new Button
+        {
+            Text = "Import font",
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 12,
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2C2C2E"),
+            CornerRadius = 12,
+            HeightRequest = 46,
+            Padding = 0
+        };
+        importButton.Clicked += (_, _) => OpenFontShop();
+
+        var row = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star)
+            },
+            ColumnSpacing = 8
+        };
+        row.Add(_fontQuickButtons[0], 0, 0);
+        row.Add(_fontQuickButtons[1], 1, 0);
+        row.Add(importButton, 2, 0);
+        UpdateFontQuickButtons();
+        return row;
+    }
+
+    private Button FontQuickButton(string name, string family)
+    {
+        var button = new Button
+        {
+            Text = name,
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 12,
+            TextColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#2C2C2E"),
+            CornerRadius = 12,
+            HeightRequest = 46,
+            Padding = 0
+        };
+        button.Clicked += (_, _) => SelectFontFamily(family);
+        return button;
+    }
+
+    private void SelectFontFamily(string family)
+    {
+        Tick();
+        LauncherSettings.FontFamily = family;
+        ApplyFontFamilyToTree();
+        UpdateFontQuickButtons();
+        if (FontShopHost.IsVisible)
+            BuildFontShop();
+    }
+
+    private void UpdateFontQuickButtons()
+    {
+        if (_fontQuickButtons[0] is null || _fontQuickButtons[1] is null)
+            return;
+
+        var family = LauncherSettings.FontFamily;
+        for (var i = 0; i < _fontQuickButtons.Length; i++)
+        {
+            var selected = (i == 0 && family == "Inter") || (i == 1 && family == "Manrope");
+            _fontQuickButtons[i].BackgroundColor = selected ? Colors.White : Color.FromArgb("#2C2C2E");
+            _fontQuickButtons[i].TextColor = selected ? Colors.Black : Colors.White;
+        }
+    }
+
+    private void OpenFontShop()
+    {
+        Tick();
+        FontShopStatus.Text = "Choose a font to apply it to the launcher.";
+        FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+        BuildFontShop();
+        _ = OpenSheet(FontShopHost, FontShopSheet, FontShopScrim);
+    }
+
+    private void CloseFontShop()
+    {
+        if (FontShopHost.IsVisible)
+            _ = CloseSheet(FontShopHost, FontShopSheet, FontShopScrim);
+    }
+
+    private void BuildFontShop()
+    {
+        FontShopList.Children.Clear();
+        FontShopList.Add(FontShopHeading("INSTALLED"));
+
+        var installed = FontImporter.GetDownloadedFonts();
+        var builtIns = new (string Name, string Family, string Description)[]
+        {
+            ("Inter", "Inter", "Balanced modern sans"),
+            ("Manrope", "Manrope", "Soft geometric sans"),
+            ("Open Sans", "OpenSansRegular", "Neutral and familiar"),
+            ("JetBrains Mono", "JetBrainsMonoRegular", "Precise monospaced"),
+            ("Roboto Thin", "RobotoThin", "Lightweight display style")
+        };
+
+        foreach (var font in builtIns)
+            FontShopList.Add(FontShopCard(font.Name, font.Description, font.Family,
+                LauncherSettings.FontFamily == font.Family ? "Selected" : "Use",
+                () => SelectFontFamily(font.Family),
+                LauncherSettings.FontFamily != font.Family));
+
+        foreach (var font in installed)
+            FontShopList.Add(FontShopCard(font.Name, "Saved on this device", font.Alias,
+                LauncherSettings.FontFamily == font.Alias ? "Selected" : "Use",
+                () => SelectFontFamily(font.Alias),
+                LauncherSettings.FontFamily != font.Alias));
+
+        FontShopList.Add(FontShopHeading("ONLINE FONTS"));
+        FontShopList.Add(new Label
+        {
+            Text = "Google Fonts - SIL Open Font License - stored on this device",
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 12,
+            TextColor = Color.FromArgb("#A0A0A0"),
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+
+        var downloadedIds = new HashSet<string>(installed.Select(font => font.Id), StringComparer.Ordinal);
+        foreach (var font in FontImporter.Catalog.Where(font => !downloadedIds.Contains(font.Id)))
+            FontShopList.Add(OnlineFontCard(font));
+
+        if (FontImporter.Catalog.All(font => downloadedIds.Contains(font.Id)))
+            FontShopList.Add(new Label
+            {
+                Text = "All online fonts are installed.",
+                FontFamily = LauncherSettings.FontFamily,
+                FontSize = 13,
+                TextColor = Color.FromArgb("#A0A0A0"),
+                Margin = new Thickness(0, 12)
+            });
+
+        FontShopList.Add(FontShopHeading("IMPORT FROM DEVICE"));
+        FontShopList.Add(FontShopCard("Import font from phone", "Browse .ttf or .otf files on this device.",
+            LauncherSettings.FontFamily, "Choose file", null, true, showSample: false,
+            asyncAction: button => ImportFontFromDeviceAsync(button)));
+    }
+
+    private Label FontShopHeading(string text) => new()
+    {
+        Text = text,
+        FontFamily = LauncherSettings.FontFamily,
+        FontSize = 11,
+        CharacterSpacing = 1.5,
+        TextColor = Color.FromArgb("#8A8A8A"),
+        Margin = new Thickness(2, 18, 0, 8)
+    };
+
+    private Border FontShopCard(string name, string description, string sampleFamily,
+        string actionText, Action? action, bool actionEnabled, bool showSample = true,
+        Func<Button, Task>? asyncAction = null)
+    {
+        var details = new VerticalStackLayout { Spacing = 3 };
+        details.Add(new Label
+        {
+            Text = name,
+            FontFamily = sampleFamily,
+            FontSize = 15,
+            TextColor = Colors.White
+        });
+        details.Add(new Label
+        {
+            Text = description,
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 11,
+            TextColor = Color.FromArgb("#A0A0A0")
+        });
+        if (showSample)
+            details.Add(new Label
+            {
+                Text = "Aa 0123",
+                FontFamily = sampleFamily,
+                FontSize = 20,
+                TextColor = Colors.White,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+
+        var button = new Button
+        {
+            Text = actionText,
+            FontFamily = LauncherSettings.FontFamily,
+            FontSize = 12,
+            TextColor = actionEnabled ? Colors.White : Colors.Black,
+            BackgroundColor = actionEnabled ? Color.FromArgb("#2C2C2E") : Colors.White,
+            CornerRadius = 12,
+            HeightRequest = 40,
+            Padding = new Thickness(12, 0),
+            VerticalOptions = LayoutOptions.Center,
+            IsEnabled = actionEnabled
+        };
+        if (asyncAction is not null)
+            button.Clicked += async (_, _) => await asyncAction(button);
+        else
+            button.Clicked += (_, _) => action?.Invoke();
+
+        var content = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            },
+            ColumnSpacing = 12
+        };
+        content.Add(details, 0, 0);
+        content.Add(button, 1, 0);
+
+        return new Border
+        {
+            BackgroundColor = Color.FromArgb("#1C1C1E"),
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            Padding = 14,
+            Margin = new Thickness(0, 0, 0, 8),
+            Content = content
+        };
+    }
+
+    private Border OnlineFontCard(OnlineFont font)
+    {
+        return FontShopCard(font.Name, font.Description, LauncherSettings.FontFamily,
+            "Download", null, true, showSample: false,
+            asyncAction: button => DownloadFontAsync(font, button));
+    }
+
+    private async Task DownloadFontAsync(OnlineFont font, Button button)
+    {
+        if (!OperatingSystem.IsAndroid())
+        {
+            SetFontShopStatus("Font downloads are currently available on Android.", false);
+            return;
+        }
+
+        if (_isFontOperationInProgress)
+            return;
+
+        _isFontOperationInProgress = true;
+        FontShopList.IsEnabled = false;
+        button.IsEnabled = false;
+        button.Text = "Downloading";
+        Tick();
+        FontShopStatus.Text = $"Downloading {font.Name}...";
+        FontShopStatus.TextColor = Colors.White;
+
+        try
+        {
+            var downloaded = await FontImporter.DownloadAsync(font);
+            FontImporter.Register(downloaded.Path, downloaded.Alias);
+            LauncherSettings.FontFamily = downloaded.Alias;
+            ApplyFontFamilyToTree();
+            UpdateFontQuickButtons();
+            FontShopStatus.Text = $"{font.Name} added and applied.";
+            FontShopStatus.TextColor = Color.FromArgb("#5EE0A0");
+            Tick();
+            BuildFontShop();
+        }
+        catch (FontImportException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (HttpRequestException)
+        {
+            SetFontShopStatus("Download failed. Check your connection and try again.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (TaskCanceledException)
+        {
+            SetFontShopStatus("Download timed out. Try again.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (IOException)
+        {
+            SetFontShopStatus("The font could not be saved. Check available storage.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetFontShopStatus("The font could not be saved to app storage.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        finally
+        {
+            _isFontOperationInProgress = false;
+            FontShopList.IsEnabled = true;
+        }
+    }
+
+    private async Task ImportFontFromDeviceAsync(Button button)
+    {
+        if (_isFontOperationInProgress)
+            return;
+
+        _isFontOperationInProgress = true;
+        FontShopList.IsEnabled = false;
+        button.IsEnabled = false;
+        button.Text = "Opening...";
+        FontShopStatus.Text = "Choose a .ttf or .otf font file.";
+        FontShopStatus.TextColor = Colors.White;
+        Tick();
+
+        try
+        {
+            var file = await FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Select a font file",
+                FileTypes = FontFileTypes
+            });
+
+            if (file is null)
+            {
+                FontShopStatus.Text = "Import canceled.";
+                FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+                button.IsEnabled = true;
+                button.Text = "Browse";
+                return;
+            }
+
+            await using var stream = await file.OpenReadAsync();
+            var imported = await FontImporter.ImportAsync(file.FileName, stream);
+            FontImporter.Register(imported.Path, imported.Alias);
+            LauncherSettings.FontFamily = imported.Alias;
+            ApplyFontFamilyToTree();
+            UpdateFontQuickButtons();
+            FontShopStatus.Text = $"{imported.Name} imported and applied.";
+            FontShopStatus.TextColor = Color.FromArgb("#5EE0A0");
+            Tick();
+            BuildFontShop();
+        }
+        catch (FontImportException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (FeatureNotSupportedException)
+        {
+            SetFontShopStatus("File selection is not supported on this device.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (PermissionException)
+        {
+            SetFontShopStatus("Access to the selected font file was denied.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (OperationCanceledException)
+        {
+            FontShopStatus.Text = "Import canceled.";
+            FontShopStatus.TextColor = Color.FromArgb("#A0A0A0");
+            button.IsEnabled = true;
+            button.Text = "Browse";
+        }
+        catch (IOException)
+        {
+            SetFontShopStatus("The selected font file could not be read or saved.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            SetFontShopStatus("Access to the selected font file was denied.", false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetFontShopStatus(ex.Message, false);
+            button.IsEnabled = true;
+            button.Text = "Try again";
+        }
+        finally
+        {
+            _isFontOperationInProgress = false;
+            FontShopList.IsEnabled = true;
+        }
+    }
+
+    private void SetFontShopStatus(string message, bool success)
+    {
+        FontShopStatus.Text = message;
+        FontShopStatus.TextColor = success ? Color.FromArgb("#5EE0A0") : Color.FromArgb("#FF8A80");
+    }
+
+    private void ApplyFontFamilyToTree() => ApplyFontFamilyToElement(this, LauncherSettings.FontFamily);
+
+    private static void ApplyFontFamilyToElement(IVisualTreeElement element, string fontFamily)
+    {
+        switch (element)
+        {
+            case Label label:
+                PreserveFontWeight(label.FontFamily, label.FontAttributes, value => label.FontAttributes = value);
+                label.FontFamily = fontFamily;
+                break;
+            case Button button:
+                PreserveFontWeight(button.FontFamily, button.FontAttributes, value => button.FontAttributes = value);
+                button.FontFamily = fontFamily;
+                break;
+            case Entry entry:
+                entry.FontFamily = fontFamily;
+                break;
+            case Editor editor:
+                editor.FontFamily = fontFamily;
+                break;
+            case SearchBar searchBar:
+                searchBar.FontFamily = fontFamily;
+                break;
+            case Picker picker:
+                picker.FontFamily = fontFamily;
+                break;
+            case DatePicker datePicker:
+                datePicker.FontFamily = fontFamily;
+                break;
+            case TimePicker timePicker:
+                timePicker.FontFamily = fontFamily;
+                break;
+            case RadioButton radioButton:
+                radioButton.FontFamily = fontFamily;
+                break;
+        }
+
+        foreach (var child in element.GetVisualChildren())
+            ApplyFontFamilyToElement(child, fontFamily);
+    }
+
+    private static void PreserveFontWeight(string? currentFamily, FontAttributes currentAttributes, Action<FontAttributes> set)
+    {
+        if (currentFamily is "JetBrainsMonoBold" or "OpenSansSemibold")
+            set(currentAttributes | FontAttributes.Bold);
     }
 
     // ------------------------------------------------------------------
@@ -168,7 +636,7 @@ public partial class MainPage
         SettingsList.Add(new Label
         {
             Text = title,
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 11,
             CharacterSpacing = 1.5,
             TextColor = Color.FromArgb("#6C6C70"),
@@ -200,7 +668,7 @@ public partial class MainPage
     private static Label CreateTitle(string text) => new()
     {
         Text = text,
-        FontFamily = "JetBrainsMonoRegular",
+        FontFamily = LauncherSettings.FontFamily,
         FontSize = 14,
         TextColor = Colors.White,
         VerticalOptions = LayoutOptions.Center
@@ -215,7 +683,7 @@ public partial class MainPage
     private static Label Hint(string text) => new()
     {
         Text = text,
-        FontFamily = "JetBrainsMonoRegular",
+        FontFamily = LauncherSettings.FontFamily,
         FontSize = 11,
         TextColor = Color.FromArgb("#6C6C70")
     };
@@ -245,7 +713,7 @@ public partial class MainPage
             var text = new Label
             {
                 Text = labels[i],
-                FontFamily = "JetBrainsMonoRegular",
+                FontFamily = LauncherSettings.FontFamily,
                 FontSize = 13,
                 VerticalOptions = LayoutOptions.Center
             };
@@ -303,7 +771,7 @@ public partial class MainPage
     {
         var value = new Label
         {
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 13,
             TextColor = Muted,
             VerticalOptions = LayoutOptions.Center
@@ -383,7 +851,7 @@ public partial class MainPage
         var button = new Button
         {
             Text = text,
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 13,
             TextColor = Colors.White,
             BackgroundColor = Color.FromArgb("#2C2C2E"),
@@ -522,6 +990,7 @@ public partial class MainPage
 
     private void OnActivityHome() => Dispatcher.Dispatch(() =>
     {
+        CloseFontShop();
         CloseSettings();
         CloseOverlays();
     });
@@ -572,6 +1041,10 @@ public partial class MainPage
     }
 
     private void OnSettingsScrimTapped(object? sender, TappedEventArgs e) => CloseSettings();
+    private void OnFontShopDone(object? sender, EventArgs e) => CloseFontShop();
+    private void OnFontShopScrimTapped(object? sender, TappedEventArgs e) => CloseFontShop();
+    private void OnFontShopPan(object? sender, PanUpdatedEventArgs e) =>
+        PanSheet(FontShopSheet, FontShopScrim, e, CloseFontShop);
     private void OnEditorScrimTapped(object? sender, TappedEventArgs e) => CommitEditor();
     private void OnDrawerScrimTapped(object? sender, TappedEventArgs e) => CloseOverlays();
 
@@ -716,7 +1189,7 @@ public partial class MainPage
 
         Android.Graphics.Drawables.Drawable bg = new Android.Graphics.Drawables.ColorDrawable(theme);
 
-        var sheetOpen = DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible
+        var sheetOpen = DrawerPanel.IsVisible || EditorHost.IsVisible || SettingsHost.IsVisible || FontShopHost.IsVisible
              || WidgetHost.IsVisible || WallpaperHost.IsVisible;
         var navPx = AndroidX.Core.View.ViewCompat.GetRootWindowInsets(window.DecorView)
             ?.GetInsets(AndroidX.Core.View.WindowInsetsCompat.Type.NavigationBars())?.Bottom ?? 0;

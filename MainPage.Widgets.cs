@@ -239,7 +239,7 @@ public partial class MainPage
     {
         var chipText = new Label
         {
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 12,
             HorizontalOptions = LayoutOptions.Center,
             VerticalOptions = LayoutOptions.Center
@@ -281,7 +281,8 @@ public partial class MainPage
     private static Label Mono(string text, double size, string color = "#FFFFFF", bool bold = false) => new()
     {
         Text = text,
-        FontFamily = bold ? "JetBrainsMonoBold" : "JetBrainsMonoRegular",
+        FontFamily = LauncherSettings.FontFamily,
+        FontAttributes = bold ? FontAttributes.Bold : FontAttributes.None,
         FontSize = size,
         TextColor = Color.FromArgb(color)
     };
@@ -362,7 +363,7 @@ public partial class MainPage
             Placeholder = "Add item",
             PlaceholderColor = Color.FromArgb("#6C6C70"),
             TextColor = Colors.White,
-            FontFamily = "JetBrainsMonoRegular",
+            FontFamily = LauncherSettings.FontFamily,
             FontSize = 12,
             BackgroundColor = Colors.Transparent,
             ReturnType = ReturnType.Done
@@ -384,7 +385,7 @@ public partial class MainPage
                 var label = new Label
                 {
                     Text = text,
-                    FontFamily = "JetBrainsMonoRegular",
+                    FontFamily = LauncherSettings.FontFamily,
                     FontSize = 12,
                     TextColor = Color.FromArgb(dim),
                     TextDecorations = done ? TextDecorations.Strikethrough : TextDecorations.None,
