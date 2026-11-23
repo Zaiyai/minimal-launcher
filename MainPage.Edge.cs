@@ -80,14 +80,12 @@ public partial class MainPage
         if (!_gestureActive)
             return;
 
-        if (Math.Abs(dx) > DismissDistance)
-        {
-            _dismissed = true;
-            EndGesture(allowLaunch: false);
-            return;
-        }
+        // Only mark; the actual close happens when the finger lifts.
+        // Re-evaluated every move, so dragging back inside the zone cancels the dismissal.
+        _dismissed = Math.Abs(dx) > DismissDistance;
 
         _fingerX = dx;
+
 
         // Smoothed vertical velocity (dp/s).
         var now = DateTime.UtcNow;
@@ -305,7 +303,7 @@ public partial class MainPage
                 var was = _edgeTouching;
                 _edgeTouching = false;
                 if (was)
-                    EndGesture(allowLaunch: ev.ActionMasked == Android.Views.MotionEventActions.Up);
+                    EndGesture(allowLaunch: ev.ActionMasked == Android.Views.MotionEventActions.Up && !_dismissed);
                 e.Handled = was;
                 break;
 
