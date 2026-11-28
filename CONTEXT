@@ -7,7 +7,7 @@
 A record representing one Android application installed on the device.
 An App Entry stores the app's package name, display name, icon, and
 Launch Count. App Entries are discovered from the device's package
-manager and cached in the Local Database.
+manager and cached in Local Storage.
 
 ### Launch Count
 
@@ -63,12 +63,12 @@ when the user lifts outside the Launcher List.
 
 The set of user-configurable Minimal Launcher preferences: icon size,
 sort mode, active Icon Pack, and default search behavior. Settings are
-stored in the Local Database and take effect immediately when changed.
+stored in Local Storage and take effect immediately when changed.
 
-### Local Database
+### Local Storage
 
-The on-device SQLite store holding App Entries, Launch Counts, App
-Folders, Widget placements, and Settings. Minimal Launcher has no server
-component, no accounts, and no sync: all data lives on the device and is
-lost only if the app's local storage is cleared or the app is
-uninstalled.
+The on-device, preferences-backed store holding App Entries, Launch Counts,
+App Folders, Widget placements, and Settings. Wallpaper and font files are
+kept in the app's data directory. Minimal Launcher has no server component,
+no accounts, and no sync: all data lives on the device and is lost only if
+the app's local storage is cleared or the app is uninstalled.

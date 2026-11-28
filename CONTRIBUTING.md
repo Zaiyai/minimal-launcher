@@ -33,8 +33,8 @@ dotnet build -t:Run -f net8.0-android
 Alternatively, open the `.sln` file in Visual Studio, select an Android
 emulator or connected device as the target, and press Run/Debug.
 
-The SQLite database file is created automatically on first launch inside the
-app's local data directory; no external database setup is required.
+Launcher state is stored in MAUI preferences on the device; no external
+storage setup is required.
 
 ## Branching Strategy
 
@@ -68,7 +68,7 @@ We use a simple two-tier branch strategy. **Never commit directly to `main`.**
 5.  **Request a review** when possible. On this small team, a maintainer
     review is encouraged but not required to merge — use your judgment on
     when a second pair of eyes would help (larger changes, gesture/input
-    logic, database schema changes).
+    logic, persisted-state changes).
 
 6.  **Address any feedback** by pushing additional commits to your branch.
 
@@ -117,16 +117,16 @@ to people and automation.
 
 Examples:
 - `feat: add long-press scroll gesture to launcher list`
-- `feat(sqlite): persist launch count per app entry`
+- `feat(prefs): persist launch count per app entry`
 - `fix: correct icon scaling on high-dpi displays`
 - `docs: update MAUI workload setup steps in CONTRIBUTING`
 - `chore: bump .NET MAUI to 8.0.10`
 
 ```text
-feat(db)!: rename AppEntry.Count column to LaunchCount
+feat(prefs)!: change favorites storage format
 
-BREAKING CHANGE: existing local databases must be migrated; the column
-`Count` no longer exists on the AppEntry table.
+BREAKING CHANGE: existing favorites stored as a newline-separated string
+are migrated to a JSON array on first launch.
 ```
 
 ## Pull Request Requirements
