@@ -67,12 +67,12 @@ Wallpaper choices include solid colors and a few gradient presets plus user-uplo
 
 ## Platform and build notes
 
-This project is a .NET MAUI app targeting modern MAUI workloads. At the time of writing, the project targets Android first and also includes iOS, Mac Catalyst, and Windows platform entry points.
+This project is a .NET MAUI app targeting Android only (`net10.0-android`). iOS, Mac Catalyst, and Windows are not supported.
 
 Requirements:
 
 - .NET 10 SDK
-- MAUI workloads for the target platform
+- MAUI Android workload
 - Android SDK / emulator for launcher testing on Android
 
 Build sample:

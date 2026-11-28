@@ -27,7 +27,7 @@ dotnet workload restore
 dotnet restore
 
 # Build and run on a connected device or emulator
-dotnet build -t:Run -f net8.0-android
+dotnet build -t:Run -f net10.0-android
 ```
 
 Alternatively, open the `.sln` file in Visual Studio, select an Android
