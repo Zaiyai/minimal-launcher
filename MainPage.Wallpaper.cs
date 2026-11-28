@@ -1,7 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 using Path = System.IO.Path;
-#if ANDROID
 using ABitmap = Android.Graphics.Bitmap;
 using ABitmapFactory = Android.Graphics.BitmapFactory;
 using ABitmapOptions = Android.Graphics.BitmapFactory.Options;
@@ -11,7 +10,6 @@ using APaint = Android.Graphics.Paint;
 using APaintFlags = Android.Graphics.PaintFlags;
 using ARect = Android.Graphics.Rect;
 using AWallpaperManager = Android.App.WallpaperManager;
-#endif
 
 namespace MinimalLauncher;
 
@@ -310,13 +308,11 @@ public partial class MainPage
     // First tap selects; tapping the selected photo again reopens its crop.
     private void OnWallpaperCardTapped(string id)
     {
-#if ANDROID
         if (id == _wallpaperId && id.StartsWith("photo:") && File.Exists(OriginalPathFor(id[6..])))
         {
             RecropWallpaperPhoto(id[6..]);
             return;
         }
-#endif
         SelectWallpaper(id);
     }
 
@@ -378,7 +374,6 @@ public partial class MainPage
     {
         try
         {
-#if ANDROID
             var photoPath = _wallpaperId.StartsWith("photo:")
                 ? Path.Combine(WallpaperDir, _wallpaperId[6..])
                 : null;
@@ -391,9 +386,6 @@ public partial class MainPage
             var dim = _wallpaperId == "ink" ? 0 : _wallpaperDim;
 
             await Task.Run(() => SetAndroidSystemWallpaper(photoPath, stops, start, end, dim));
-#else
-            await DisplayAlertAsync("System wallpaper", "Changing the system wallpaper is supported on Android only.", "OK");
-#endif
         }
         catch (Exception ex)
         {
@@ -401,7 +393,6 @@ public partial class MainPage
         }
     }
 
-#if ANDROID
 
     private const int ReqPickPhoto = 3001;
     private TaskCompletionSource<Android.Net.Uri?>? _pickTcs;
@@ -549,7 +540,6 @@ public partial class MainPage
             (int)(color.Red * 255),
             (int)(color.Green * 255),
             (int)(color.Blue * 255));
-#endif
 
     // ------------------------------------------------------------------
     // Your photos
@@ -562,7 +552,6 @@ public partial class MainPage
 
         try
         {
-#if ANDROID
             var uri = await PickPhotoUriAsync();
             if (uri is null)
                 return;
@@ -570,19 +559,6 @@ public partial class MainPage
             var name = await ImportWallpaperPhotoAsync(uri);
             if (name is null)
                 return;
-#else
-        var picked = await MediaPicker.Default.PickPhotoAsync();
-        if (picked is null)
-            return;
-
-        Directory.CreateDirectory(WallpaperDir);
-        var ext = Path.GetExtension(picked.FileName);
-        var name = $"{Guid.NewGuid():N}{(string.IsNullOrEmpty(ext) ? ".jpg" : ext)}";
-
-        await using (var src = await picked.OpenReadAsync())
-        await using (var dst = File.Create(Path.Combine(WallpaperDir, name)))
-            await src.CopyToAsync(dst);
-#endif
 
             BuildWallpaperList();
             SelectWallpaper("photo:" + name);
@@ -597,7 +573,6 @@ public partial class MainPage
         }
     }
 
-#if ANDROID
     private static (int Width, int Height) GetAndroidImageDimensions(string path)
     {
         var options = new ABitmapOptions { InJustDecodeBounds = true };
@@ -765,7 +740,6 @@ public partial class MainPage
                 File.Delete(temporaryPath);
         }
     }
-#endif
 
     private async void DeleteWallpaperPhoto(string name)
     {

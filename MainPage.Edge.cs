@@ -257,7 +257,6 @@ public partial class MainPage
         _lastMoveUtc = now;
         RestartHold();
     }
-#if ANDROID
     private Android.Views.View? _edgeHost;
     private float _edgeDownRawX, _edgeDownRawY;
     private bool _edgeTouching;
@@ -314,7 +313,4 @@ public partial class MainPage
                 break;
         }
     }
-#else
-    private void HookEdgeTouch() { }
-#endif
 }

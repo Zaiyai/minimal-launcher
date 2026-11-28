@@ -37,10 +37,7 @@ public partial class MainPage
         [DevicePlatform.Android] = new[]
         {
             "font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype"
-        },
-        [DevicePlatform.iOS] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
-        [DevicePlatform.MacCatalyst] = new[] { "public.truetype-ttf-font", "public.opentype-font" },
-        [DevicePlatform.WinUI] = new[] { ".ttf", ".otf" }
+        }
     });
 
     private static void Tick()
@@ -675,10 +672,8 @@ public partial class MainPage
     };
     private void ApplyStatusBar()
     {
-#if ANDROID
         (Platform.CurrentActivity as MainActivity)?.ApplyStatusBar();
         Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(300), RemeasureInsets);   // recompute clock/gear padding
-#endif
     }
     private static Label Hint(string text) => new()
     {
@@ -947,7 +942,6 @@ public partial class MainPage
     // How far the system bars / cutout actually cover the page. Zero when the window already sits clear of them.
     private bool MeasureInsets()
     {
-#if ANDROID
         if (Root.Handler?.PlatformView is not Android.Views.View root ||
             Platform.CurrentActivity?.Window?.DecorView is not { } decor)
             return false;
@@ -971,9 +965,6 @@ public partial class MainPage
         _sysInset = (top, bottom);
         _insetsKnown = true;
         return true;
-#else
-        return false;
-#endif
     }
 
     private void RemeasureInsets()
@@ -1103,7 +1094,6 @@ public partial class MainPage
     // Touch-down Y in Root dp (Follow thumb).
     private double TouchDownY()
     {
-#if ANDROID
         if (Root.Handler?.PlatformView is Android.Views.View v)
         {
             var loc = new int[2];
@@ -1111,7 +1101,6 @@ public partial class MainPage
             var density = v.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
             return (MainActivity.LastDownRawY - loc[1]) / density;
         }
-#endif
         return Root.Height * CenterFraction;
     }
 
@@ -1180,7 +1169,6 @@ public partial class MainPage
 
     private void ApplyWindowBackground()
     {
-#if ANDROID
         var window = Platform.CurrentActivity?.Window;
         if (window is null)
             return;
@@ -1210,6 +1198,5 @@ public partial class MainPage
         }
 
         window.SetBackgroundDrawable(bg);
-#endif
     }
 }

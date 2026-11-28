@@ -12,19 +12,15 @@ public partial class MainPage
     {
         if (_widgetStack.Contains("builtin:weather"))
             _ = WeatherData.RefreshAsync();
-#if ANDROID
         if (_widgetStack.Contains("builtin:music"))
             MusicData.Start();
         if (_widgetStack.Contains("builtin:fitness"))
             _ = StepData.StartAsync(false);
-#endif
     }
 
     private void StopLiveData()
     {
-#if ANDROID
         MusicData.Stop();   // step counting stays registered so the daily count keeps accumulating
-#endif
     }
 
     // Adding a widget is the moment we may ask for its permission.
@@ -35,14 +31,12 @@ public partial class MainPage
             case "weather":
                 _ = WeatherData.RefreshAsync(force: true, askPermission: true);
                 break;
-#if ANDROID
             case "music":
                 MusicData.Start();
                 break;
             case "fitness":
                 _ = StepData.StartAsync(true);
                 break;
-#endif
         }
     }
 
@@ -109,7 +103,6 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private static View BuildMusic()
     {
-#if ANDROID
         var title = Mono("Nothing playing", 15, bold: true);
         title.MaxLines = 1;
         title.LineBreakMode = LineBreakMode.TailTruncation;
@@ -184,9 +177,6 @@ public partial class MainPage
             Spacing = 4,
             Children = { Mono("MUSIC", 9, "#6C6C70"), title, sub, allow, controls }
         };
-#else
-        return new Grid();
-#endif
     }
 
     // ------------------------------------------------------------------
@@ -236,7 +226,6 @@ public partial class MainPage
             }
         };
 
-#if ANDROID
         void Render()
         {
             var ok = StepData.Status.Length == 0;
@@ -256,7 +245,6 @@ public partial class MainPage
         StepData.Changed += () => MainThread.BeginInvokeOnMainThread(Render);
         Render();
         root.GestureRecognizers.Add(TapTo(() => _ = StepData.StartAsync(true)));   // tap = (re)ask for permission
-#endif
         return root;
     }
 }
@@ -381,7 +369,6 @@ internal static class WeatherData
     };
 }
 
-#if ANDROID
 // ----------------------------------------------------------------------
 // Music: reads whatever app is playing via MediaSessionManager.
 // Needs "Notification access" turned on for this app (the listener service below is what grants it).
@@ -640,4 +627,3 @@ internal static class StepData
         }
     }
 }
-#endif

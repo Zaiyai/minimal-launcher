@@ -5,7 +5,6 @@ internal static class WallpaperService
     /// Decodes only the cropped region of the file and pushes it to the system wallpaper.
     public static Task<bool> ApplyAsync(string imagePath, Rect crop, bool includeLockScreen = true)
     {
-#if ANDROID
         return Task.Run(() =>
         {
             try
@@ -63,14 +62,10 @@ internal static class WallpaperService
                 return false;
             }
         });
-#else
-        return Task.FromResult(false);
-#endif
     }
 
     public static Task<byte[]?> LoadPreviewAsync(string imagePath, int maxSide)
     {
-#if ANDROID
         return Task.Run<byte[]?>(() =>
         {
             try
@@ -96,8 +91,5 @@ internal static class WallpaperService
             }
             catch { return null; }
         });
-#else
-    return Task.FromResult<byte[]?>(null);
-#endif
     }
 }

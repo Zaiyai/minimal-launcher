@@ -1,6 +1,4 @@
-#if ANDROID
 using Microsoft.Maui.Handlers;
-#endif
 
 namespace MinimalLauncher;
 
@@ -8,7 +6,6 @@ namespace MinimalLauncher;
 // Register the handler in MauiProgram:  handlers.AddHandler<NativeWidgetView, NativeWidgetHandler>();
 public sealed class NativeWidgetView : View
 {
-#if ANDROID
     private Android.Views.View? _native;
 
     public Android.Views.View? Native
@@ -41,14 +38,11 @@ public sealed class NativeWidgetView : View
             Android.Views.ViewGroup.LayoutParams.MatchParent,
             Android.Views.ViewGroup.LayoutParams.MatchParent));
     }
-#endif
 }
 
-#if ANDROID
 internal sealed class NativeWidgetHandler : ViewHandler<NativeWidgetView, Android.Widget.FrameLayout>
 {
     public NativeWidgetHandler() : base(ViewMapper) { }
 
     protected override Android.Widget.FrameLayout CreatePlatformView() => new(Context);
 }
-#endif
