@@ -1,4 +1,4 @@
-using Android.App.Roles;
+﻿using Android.App.Roles;
 using Android.Content;
 using Android.Content.PM;
 using Android.Provider;
@@ -153,6 +153,8 @@ public partial class MainPage : ContentPage
         MainActivity.SwipeEnded += OnWidgetSwipeEnded;
         MainActivity.ActivityResultReceived -= OnPhotoPicked;
         MainActivity.ActivityResultReceived += OnPhotoPicked;
+        MainActivity.ActivityResultReceived -= OnHostedWidgetResult;
+        MainActivity.ActivityResultReceived += OnHostedWidgetResult;
 
         Root.SizeChanged += (_, _) =>
         {

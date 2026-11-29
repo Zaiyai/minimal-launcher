@@ -2,7 +2,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace MinimalLauncher;
 
-// Home-screen widget stack + the "Add widget" bottom sheet.
+// A stack entry is "builtin:<id>" or "native:<appWidgetId>|<package>/<class>" (a hosted app widget).
 public partial class MainPage
 {
     private const string WidgetStackKey = "widget_stack";
@@ -21,28 +21,32 @@ public partial class MainPage
     {
         new("weather", "Weather", "Now and next hours", BuildWeather),
         new("music", "Music", "Playback controls", BuildMusic),
-        new("notes", "Notes", "Quick checklist", BuildNotes),
+        new("notes", "Quick Notes", "Save a checklist in the launcher", BuildNotes),
         new("fitness", "Fitness", "Daily steps", BuildFitness),
+        new("calendar", "Calendar", "Upcoming events and reminders", BuildCalendar),
+        new("screentime", "Screen Time", "See today's device and app usage", BuildScreenTime),
+        new("focus", "Focus Timer", "Start and track a focus session", BuildFocus),
+        new("photos", "Photo Frame", "Display photos you choose", BuildPhotoFrame),
     };
 
     // ------------------------------------------------------------------
     // Storage + lifecycle
     // ------------------------------------------------------------------
-    private void LoadWidgetStack()
+        private void LoadWidgetStack()
     {
         var saved = Preferences.Default.Get(WidgetStackKey, string.Empty)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
+        var (kept, dropped) = NativeWidgetEntry.Restore(saved);
         _widgetStack.Clear();
-        _widgetStack.AddRange(saved.Where(e => e.StartsWith("builtin:")));
+        _widgetStack.AddRange(kept);
 
-        // Widgets from other apps are no longer supported: drop them and free their slots.
-        var removed = saved.Where(e => !e.StartsWith("builtin:")).ToList();
-        if (removed.Count > 0)
-        {
+        // Unparseable/duplicate entries have no id of their own to release (a duplicate's id belongs to the kept entry).
+        if (dropped.Count > 0)
             SaveWidgetStack();
-            ReleaseOldAppWidgets(removed);
-        }
+
+        HostedWidgets.ReleaseStalePending(
+            kept.Select(e => NativeWidgetEntry.TryParse(e, out var n) ? n.AppWidgetId : 0));
 
         ShowWidgetPage(0);   // draw the saved stack on the home screen right away
     }
@@ -65,14 +69,21 @@ public partial class MainPage
 
     private void StartWidgets()
     {
+        HostedWidgets.StartListening();
         ShowWidgetPage(_widgetPage);
         StartLiveData();
     }
 
-    private void StopWidgets() => StopLiveData();
+        private void StopWidgets()
+    {
+        StopLiveData();
+        HostedWidgets.StopListening();
+    }
 
     private static string WidgetTitle(string entry) =>
-        BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Title ?? "Widget";
+        NativeWidgetEntry.TryParse(entry, out var native)
+            ? HostedWidgets.Title(native)
+            : BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Title ?? "Widget";
 
     // ------------------------------------------------------------------
     // Home screen stack
@@ -123,9 +134,13 @@ public partial class MainPage
 
     private View CreateWidgetView(string entry)
     {
-        if (_widgetViews.TryGetValue(entry, out var cached))
-            return cached;
-
+        if (NativeWidgetEntry.TryParse(entry, out var native))
+        {
+            var ok = HostedWidgets.TryCreate(native, (int)WidgetSize, out var hosted);
+            if (ok)
+                _widgetViews[entry] = hosted;   // placeholders aren't cached, so a returning provider is picked up
+            return hosted;
+        }
         View view = BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Build() ?? new Grid();
         return _widgetViews[entry] = view;
     }
@@ -156,6 +171,9 @@ public partial class MainPage
         _widgetStack.RemoveAt(index);
         _widgetViews.Remove(entry);
         CommitWidgets(Math.Min(_widgetPage, _widgetStack.Count - 1));
+
+        if (NativeWidgetEntry.TryParse(entry, out var native))
+            HostedWidgets.Release(native.AppWidgetId);
     }
 
     private void CommitWidgets(int page)
@@ -227,6 +245,11 @@ public partial class MainPage
             DefaultCards.Add(card, index % 2, row);
             index++;
         }
+        var browse = MakeWidgetCard("App widgets", "From installed apps", null, true,
+        () => false, () => _ = BrowseAppWidgetsAsync(), _defaultStates);
+        DefaultCards.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        DefaultCards.Add(browse, 0, DefaultCards.RowDefinitions.Count - 1);
+        Grid.SetColumnSpan(browse, 2);
     }
 
     private void UpdateWidgetStates()
@@ -452,5 +475,40 @@ public partial class MainPage
         root.Add(new ScrollView { Content = list }, 0, 1);
         root.Add(entry, 0, 2);
         return root;
+    }
+
+       private bool _addingAppWidget;
+
+    private async Task BrowseAppWidgetsAsync()
+    {
+        if (_addingAppWidget)
+            return;
+
+        _addingAppWidget = true;
+        try
+        {
+            var choice = await HostedWidgets.PickProviderAsync(Navigation, (int)WidgetSize);
+            if (choice is null)
+                return;
+
+            var result = await HostedWidgets.AddAsync(choice);   // bind (system consent if needed) + configure
+            if (result.Entry is { } entry)
+            {
+                _widgetStack.Add(entry);
+                CommitWidgets(_widgetStack.Count - 1);
+                HostedWidgets.ClearPending();                     // saved, so the pending id is no longer stale
+            }
+            else if (result.Message is { } message)
+            {
+                await DisplayAlertAsync("App widget", message, "OK");
+            }
+        }
+        finally { _addingAppWidget = false; }
+    }
+
+    private void OnHostedWidgetResult(int requestCode, Android.App.Result resultCode, Android.Content.Intent? data)
+    {
+        if (!HostedWidgets.OnActivityResult(requestCode, resultCode, data))
+            PhotoFrameData.OnActivityResult(requestCode, resultCode, data);
     }
 }
