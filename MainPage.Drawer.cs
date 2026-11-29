@@ -1,6 +1,4 @@
-#if ANDROID
 using Android.Content;
-#endif
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 
@@ -436,7 +434,6 @@ public partial class MainPage
     // ------------------------------------------------------------------
     private static void LaunchApp(AppEntry app)
     {
-#if ANDROID
         try
         {
             var intent = new Intent(Intent.ActionMain);
@@ -450,7 +447,6 @@ public partial class MainPage
         {
             // App was uninstalled or can't be started
         }
-#endif
     }
     private IDispatcherTimer? _kbTimer;
 
@@ -478,7 +474,6 @@ public partial class MainPage
     // Calculates how much the software keyboard overlaps the bottom search bar
     private double KeyboardOverlap()
     {
-#if ANDROID
         if (SearchPill.Handler?.PlatformView is not Android.Views.View bar)
             return 0;
         var decor = Platform.CurrentActivity?.Window?.DecorView;
@@ -491,9 +486,6 @@ public partial class MainPage
         var restingBottom = loc[1] + bar.Height - bar.TranslationY;   // position without our own shift
         var density = bar.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
         return Math.Max(0, restingBottom - frame.Bottom) / density;
-#else
-        return 0;
-#endif
     }
     private Catalog EnsureDrawerCatalog() => _drawerCatalog ??=
     BuildCatalog(DrawerList, app => { LaunchApp(app); CloseOverlays(); }, inlineLetter: true);
@@ -515,7 +507,6 @@ public partial class MainPage
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
     }
 
-#if ANDROID
     private Android.Views.View? _favHost;
     private Android.Views.GestureDetector? _favDetector;
     private Android.Widget.HorizontalScrollView? _favScrollView;
@@ -711,7 +702,4 @@ public partial class MainPage
         }
         catch { }
     }
-#else
-    private void HookFavReorder() { }
-#endif
 }

@@ -53,7 +53,6 @@ public partial class MainPage
     // One-time cleanup of the widget slots this launcher used to hold for other apps.
     private static void ReleaseOldAppWidgets(IEnumerable<string> removed)
     {
-#if ANDROID
         try
         {
             var host = new Android.Appwidget.AppWidgetHost(Android.App.Application.Context, 0x4D4C);
@@ -62,7 +61,6 @@ public partial class MainPage
                     host.DeleteAppWidgetId(id);
         }
         catch { }
-#endif
     }
 
     private void StartWidgets()
@@ -344,11 +342,9 @@ public partial class MainPage
 
     private void HookWidgetSwipe()
     {
-#if ANDROID
         if (WidgetStack.Handler?.PlatformView is Android.Views.View v)
             MainActivity.SwipeArea = v;
         MainActivity.SwipeEnabled = () => _widgetStack.Count > 1 && !AnySheetOpen;
-#endif
     }
 
     // ------------------------------------------------------------------

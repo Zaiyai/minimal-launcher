@@ -10,8 +10,7 @@ Minimal Launcher behaves like a modern home screen launcher, but with a delibera
 - A default-launcher flow for Android devices and emulators
 - A full app drawer for browsing installed apps and searching by name
 - Favorites management for curating your home screen list
-- Built-in home widgets for weather, music, notes, and fitness
-- Native Android app-widget support for other installed widgets
+- Built-in home widgets for weather, music, notes, and fitness (third-party app widgets are not hosted)
 - Wallpaper presets and custom user photos
 - Per-user settings for layout, motion, theme, accent color, fonts, edge behavior, and more
 
@@ -33,11 +32,10 @@ The codebase is organized as a .NET MAUI single-project app with Android-focused
 - `MainPage.Edge.cs` - edge-gesture open/close behavior and touch handling
 - `MainPage.Settings.cs` - settings sheet, sliders, toggles, theme/accent/font selection, and sheet navigation helpers
 - `MainPage.Wallpaper.cs` - wallpaper presets, photo support, dimming, and selection UI
-- `MainPage.Widgets.cs` - widget stack, built-in widgets, and Android app-widget plumbing
+- `MainPage.Widgets.cs` - widget stack and built-in widget cards
 - `MainPage.SheetNav.cs` - sheet transitions and overlay navigation
 - `LauncherSettings.cs` - persistent preferences-backed settings store
 - `LiveWidgets.cs` - live weather/music/fitness widget data and Android notification/media integration
-- `NativeWidgetView.cs` - MAUI wrapper for embedding native Android widget views
 - `Platforms/Android/MainActivity.cs` - Android launcher activity setup, home intents, swipe tracking, and system-bar behavior
 
 ## Features in practice
@@ -48,7 +46,7 @@ The launcher uses a compact vertical app rail that can be opened from an edge zo
 
 ### Favorites and add-ons
 
-Users can define a custom favorites list, reorder it, remove stale entries, and quickly add or remove apps. The drawer supports search and alphabetical grouping, making it usable even when the favorite list is short.
+Users can define a custom favorites list, reorder it, remove entries manually, and quickly add or remove apps. Uninstalled apps remain in the list at the end until removed. The drawer supports search and alphabetical grouping, making it usable even when the favorite list is short.
 
 ### Widgets
 
@@ -59,7 +57,7 @@ The home screen supports a stack of widgets, including:
 - Notes list saved in app preferences
 - Fitness step-card with simple daily metrics
 
-Android support also includes a widget host that can ingest other 4x4 app widgets when available.
+Only these built-in widgets are currently supported. Third-party Android app widgets are not hosted.
 
 ### Wallpaper and theming
 
@@ -67,25 +65,37 @@ Wallpaper choices include solid colors and a few gradient presets plus user-uplo
 
 ## Platform and build notes
 
-This project is a .NET MAUI app targeting modern MAUI workloads. At the time of writing, the project targets Android first and also includes iOS, Mac Catalyst, and Windows platform entry points.
+This project is a .NET MAUI app targeting Android only (`net10.0-android`). iOS, Mac Catalyst, and Windows are not supported.
 
 Requirements:
 
 - .NET 10 SDK
-- MAUI workloads for the target platform
+- Android workload for .NET (`dotnet workload install android`)
+- JDK 17
 - Android SDK / emulator for launcher testing on Android
 
-Build sample:
+Build locally:
 
 ```bash
-dotnet build -f net10.0-android
+dotnet restore MinimalLauncher.csproj
+dotnet build MinimalLauncher.csproj -c Debug -f net10.0-android
+```
+
+The installable debug APK is written to:
+
+```text
+bin/Debug/net10.0-android/com.companyname.minimallauncher-Signed.apk
 ```
 
 For a real launcher experience, run the app on an Android device or emulator and set it as the default home app.
 
+### CI APK builds
+
+`.github/workflows/build-apk.yml` builds the Android APK on every push and on manual workflow runs. It sets up .NET 10, the Android workload, JDK 17 and Android SDK 36, then uploads the debug-signed APK as the `MinimalLauncher-debug-apk` artifact. Download the artifact from the workflow run page in GitHub.
+
 ## Notes
 
-This is not a generic business app or a sample template; it is a functional home-screen launcher focused on minimalism and Android launcher behavior. The launcher state, favorites, widget stack, and layout preferences are all stored in MAUI preferences so they persist between launches.
+This is not a generic business app or a sample template; it is a functional home-screen launcher focused on minimalism and Android launcher behavior. The launcher state, favorites, widget stack, and layout preferences are stored in MAUI preferences, while wallpaper and font files are kept in the app data directory, so they persist between launches.
 
 ## License and contribution
 

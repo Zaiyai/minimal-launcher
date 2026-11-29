@@ -1,9 +1,7 @@
-﻿#if ANDROID
 using Android.App.Roles;
 using Android.Content;
 using Android.Content.PM;
 using Android.Provider;
-#endif
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 
@@ -145,7 +143,6 @@ public partial class MainPage : ContentPage
         UpdateDateTime();
         LauncherSettings.NoteLaunch();
 
-#if ANDROID
         MainActivity.FocusGained -= OnActivityFocus;
         MainActivity.FocusGained += OnActivityFocus;
         MainActivity.HomePressed -= OnActivityHome;
@@ -156,7 +153,6 @@ public partial class MainPage : ContentPage
         MainActivity.SwipeEnded += OnWidgetSwipeEnded;
         MainActivity.ActivityResultReceived -= OnPhotoPicked;
         MainActivity.ActivityResultReceived += OnPhotoPicked;
-#endif
 
         Root.SizeChanged += (_, _) =>
         {
@@ -290,7 +286,6 @@ public partial class MainPage : ContentPage
     // Looks for the installed apps
     private static (string Signature, List<AppEntry>? Apps) QueryApps(string previousSignature)
     {
-#if ANDROID
         var context = Android.App.Application.Context;
         var pm = context.PackageManager!;
 
@@ -322,13 +317,9 @@ public partial class MainPage : ContentPage
         // Sorts the apps itself inside the carousel
         list.Sort((a, b) => string.Compare(a.Label, b.Label, StringComparison.CurrentCultureIgnoreCase));
         return (signature, list);
-#else
-        return (previousSignature, null);
-#endif
     }
 
     // Converts the Icons to a png to be used in bind()
-#if ANDROID
     private static byte[]? IconToPng(Android.Graphics.Drawables.Drawable? drawable)
     {
         if (drawable is null)
@@ -352,7 +343,6 @@ public partial class MainPage : ContentPage
             return null;
         }
     }
-#endif
 
     // ------------------------------------------------------------------
     // Carousel construction (a small pool of reusable rows)
@@ -731,7 +721,6 @@ public partial class MainPage : ContentPage
     // Stops Android's edge-back gesture from stealing the swipe in this zone.
     private void ApplyGestureExclusion()
     {
-#if ANDROID
         if (!OperatingSystem.IsAndroidVersionAtLeast(29))
             return;
 
@@ -753,7 +742,6 @@ public partial class MainPage : ContentPage
             new(0, top, view.Width, bottom)
         };
         }
-#endif
     }
 
     // ------------------------------------------------------------------
@@ -761,21 +749,17 @@ public partial class MainPage : ContentPage
     // ------------------------------------------------------------------
     private void LaunchActive()
     {
-#if ANDROID
         if (_apps.Count == 0)
             return;
 
         var app = _apps[Math.Clamp(_activeIndex, 0, _apps.Count - 1)];
         LaunchApp(app);   // defined in MainPage.Drawer.cs
-#endif
     }
 
     // ------------------------------------------------------------------
     // Default launcher handling
     // ------------------------------------------------------------------
-#if ANDROID
     private const int RequestHomeRole = 1001;
-#endif
 
     private void OnSetDefaultClicked(object? sender, EventArgs e) => RequestDefaultLauncher();
 
@@ -800,7 +784,6 @@ public partial class MainPage : ContentPage
 
     private static bool IsDefaultLauncher()
     {
-#if ANDROID
         var context = Android.App.Application.Context;
 
         if (OperatingSystem.IsAndroidVersionAtLeast(29))
@@ -813,9 +796,6 @@ public partial class MainPage : ContentPage
         intent.AddCategory(Intent.CategoryHome);
         var resolved = context.PackageManager?.ResolveActivity(intent, PackageInfoFlags.MatchDefaultOnly);
         return resolved?.ActivityInfo?.PackageName == context.PackageName;
-#else
-        return true; // hides the button on platforms without a launcher concept
-#endif
     }
 
     // ------------------------------------------------------------------
@@ -838,7 +818,6 @@ public partial class MainPage : ContentPage
 
     private static void RequestDefaultLauncher()
     {
-#if ANDROID
         var activity = Platform.CurrentActivity;
         if (activity is null)
             return;
@@ -858,12 +837,10 @@ public partial class MainPage : ContentPage
         }
 
         OpenHomeSettings();
-#endif
     }
 
     private static void OpenHomeSettings()
     {
-#if ANDROID
         var activity = Platform.CurrentActivity;
         if (activity is null)
             return;
@@ -873,7 +850,6 @@ public partial class MainPage : ContentPage
         {
             try { activity.StartActivity(new Intent(Settings.ActionSettings)); } catch { }
         }
-#endif
     }
 
     // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.

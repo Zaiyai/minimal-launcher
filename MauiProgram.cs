@@ -29,9 +29,7 @@ public static class MauiProgram
 
 		builder.ConfigureMauiHandlers(handlers =>
 	{
-#if ANDROID
     handlers.AddHandler<NativeWidgetView, NativeWidgetHandler>();
-#endif
 	});
 
 #if DEBUG
