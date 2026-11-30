@@ -136,8 +136,6 @@ public partial class MainPage
         _verticalRow = column[1];
 
         Section("REACH & EDGE",
-            LabeledRow("System navigation", Segmented(new[] { "3-button", "Gestures", "Wide" },
-                () => LauncherSettings.NavMode, i => LauncherSettings.NavMode = i)),
             LabeledRow("Column placement", Segmented(new[] { "Fixed", "Follow thumb" },
                 () => LauncherSettings.FollowThumb ? 1 : 0,
                 i => LauncherSettings.ColumnPlacement = i == 1 ? "Follow thumb" : "Fixed")),
