@@ -1,4 +1,4 @@
-using Android.App.Roles;
+﻿using Android.App.Roles;
 using Android.Content;
 using Android.Content.PM;
 using Android.Provider;
@@ -763,7 +763,7 @@ public partial class MainPage : ContentPage
 
     private void OnSetDefaultClicked(object? sender, EventArgs e) => RequestDefaultLauncher();
 
-    private void OnDateDoubleTapped(object? sender, TappedEventArgs e) => OpenHomeSettings();
+    private void OnDateDoubleTapped(object? sender, TappedEventArgs e) => OpenDate();
 
     private bool _checkingDefault;
 
@@ -837,6 +837,21 @@ public partial class MainPage : ContentPage
         }
 
         OpenHomeSettings();
+    }
+
+    async private static void OpenDate()
+    {
+        Uri calendarUri = null;
+        calendarUri = new Uri("content://com.android.calendar/time/");
+        if (calendarUri != null && await Launcher.Default.CanOpenAsync(calendarUri))
+        {
+            await Launcher.Default.OpenAsync(calendarUri);
+        }
+        else
+        {
+            // Fallback or error handling if no calendar app is installed
+            await Shell.Current.DisplayAlert("Error", "Could not open the calendar app.", "OK");
+        }
     }
 
     private static void OpenHomeSettings()

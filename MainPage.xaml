@@ -51,7 +51,8 @@
                        FontSize="72"
                        TextColor="White"
                        HorizontalOptions="Center"
-                       HorizontalTextAlignment="Center"/>
+                       HorizontalTextAlignment="Center">
+                </Label>
 
                 <Label x:Name="DateLabel"
                        Text="SUNDAY, OCTOBER 18"
