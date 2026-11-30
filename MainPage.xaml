@@ -155,7 +155,8 @@
               BackgroundColor="Transparent"
               SemanticProperties.Description="Edit favorite apps">
 
-            <Border WidthRequest="22"
+            <Border x:Name="FavoritesEditorIcon"
+                    WidthRequest="22"
                     HeightRequest="22"
                     Padding="0"
                     StrokeThickness="0"
@@ -166,13 +167,15 @@
                     InputTransparent="True">
                 <Grid HorizontalOptions="Center"
                       VerticalOptions="Center">
-                    <BoxView WidthRequest="10"
+                    <BoxView x:Name="FavoritesEditorHorizontal"
+                             WidthRequest="10"
                              HeightRequest="2"
                              CornerRadius="1"
                              Color="#1A1A1A"
                              HorizontalOptions="Center"
                              VerticalOptions="Center"/>
-                    <BoxView WidthRequest="2"
+                    <BoxView x:Name="FavoritesEditorVertical"
+                             WidthRequest="2"
                              HeightRequest="10"
                              CornerRadius="1"
                              Color="#1A1A1A"
@@ -196,7 +199,8 @@
               BackgroundColor="Transparent"
               SemanticProperties.Description="All apps">
 
-            <Border WidthRequest="22"
+            <Border x:Name="AllAppsIcon"
+                    WidthRequest="22"
                     HeightRequest="22"
                     Padding="0"
                     StrokeThickness="0"
@@ -205,7 +209,8 @@
                     HorizontalOptions="Center"
                     VerticalOptions="Center"
                     InputTransparent="True">
-                <Grid RowDefinitions="5,5"
+                <Grid x:Name="AllAppsGlyph"
+                      RowDefinitions="5,5"
                       ColumnDefinitions="5,5"
                       RowSpacing="2"
                       ColumnSpacing="2"

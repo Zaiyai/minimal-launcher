@@ -51,6 +51,7 @@ public partial class MainPage
     private void ApplySettings()
     {
         BackgroundColor = ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
+        ApplyHomeContrast();
         ApplyWindowBackground();
         ApplyStatusBar();
 
@@ -862,13 +863,15 @@ public partial class MainPage
 
     internal sealed class GearDrawable : IDrawable
     {
+        public Color Color { get; set; } = Color.FromArgb("#8A8A8A");
+
         public void Draw(ICanvas canvas, RectF rect)
         {
             var cx = rect.Center.X;
             var cy = rect.Center.Y;
             var r = Math.Min(rect.Width, rect.Height) / 2f;
 
-            canvas.StrokeColor = Color.FromArgb("#8A8A8A");
+            canvas.StrokeColor = Color;
             canvas.StrokeLineCap = LineCap.Round;
 
             canvas.StrokeSize = r * 0.28f;

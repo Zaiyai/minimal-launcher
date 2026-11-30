@@ -160,6 +160,7 @@ public partial class MainPage : ContentPage
             PositionEdgeZone();
             LayoutCarousel();
             ApplyGestureExclusion();
+            ApplyHomeContrast();
         };
     }
 
