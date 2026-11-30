@@ -2,7 +2,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace MinimalLauncher;
 
-// Home-screen widget stack + the "Add widget" bottom sheet.
+// A stack entry is "builtin:<id>" or "native:<appWidgetId>|<package>/<class>" (a hosted app widget).
 public partial class MainPage
 {
     private const string WidgetStackKey = "widget_stack";
@@ -21,8 +21,12 @@ public partial class MainPage
     {
         new("weather", "Weather", "Now and next hours", BuildWeather),
         new("music", "Music", "Playback controls", BuildMusic),
-        new("notes", "Notes", "Quick checklist", BuildNotes),
+        new("notes", "Quick Notes", "Save a checklist in the launcher", BuildNotes),
         new("fitness", "Fitness", "Daily steps", BuildFitness),
+        new("calendar", "Calendar", "Upcoming events and reminders", BuildCalendar),
+        new("screentime", "Screen Time", "See today's device and app usage", BuildScreenTime),
+        new("focus", "Focus Timer", "Start and track a focus session", BuildFocus),
+        new("photos", "Photo Frame", "Display photos you choose", BuildPhotoFrame),
     };
 
     // ------------------------------------------------------------------
@@ -33,16 +37,16 @@ public partial class MainPage
         var saved = Preferences.Default.Get(WidgetStackKey, string.Empty)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
+        var (kept, dropped) = NativeWidgetEntry.Restore(saved);
         _widgetStack.Clear();
-        _widgetStack.AddRange(saved.Where(e => e.StartsWith("builtin:")));
+        _widgetStack.AddRange(kept);
 
-        // Widgets from other apps are no longer supported: drop them and free their slots.
-        var removed = saved.Where(e => !e.StartsWith("builtin:")).ToList();
-        if (removed.Count > 0)
-        {
+        // Unparseable/duplicate entries have no id of their own to release (a duplicate's id belongs to the kept entry).
+        if (dropped.Count > 0)
             SaveWidgetStack();
-            ReleaseOldAppWidgets(removed);
-        }
+
+        HostedWidgets.ReleaseStalePending(
+            kept.Select(e => NativeWidgetEntry.TryParse(e, out var n) ? n.AppWidgetId : 0));
 
         ShowWidgetPage(0);   // draw the saved stack on the home screen right away
     }
@@ -65,14 +69,21 @@ public partial class MainPage
 
     private void StartWidgets()
     {
+        HostedWidgets.StartListening();
         ShowWidgetPage(_widgetPage);
         StartLiveData();
     }
 
-    private void StopWidgets() => StopLiveData();
+    private void StopWidgets()
+    {
+        StopLiveData();
+        HostedWidgets.StopListening();
+    }
 
     private static string WidgetTitle(string entry) =>
-        BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Title ?? "Widget";
+        NativeWidgetEntry.TryParse(entry, out var native)
+            ? HostedWidgets.Title(native)
+            : BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Title ?? "Widget";
 
     // ------------------------------------------------------------------
     // Home screen stack
@@ -124,9 +135,13 @@ public partial class MainPage
 
     private View CreateWidgetView(string entry)
     {
-        if (_widgetViews.TryGetValue(entry, out var cached))
-            return cached;
-
+        if (NativeWidgetEntry.TryParse(entry, out var native))
+        {
+            var ok = HostedWidgets.TryCreate(native, (int)WidgetSize, out var hosted);
+            if (ok)
+                _widgetViews[entry] = hosted;   // placeholders aren't cached, so a returning provider is picked up
+            return hosted;
+        }
         View view = BuiltIns.FirstOrDefault(b => $"builtin:{b.Id}" == entry)?.Build() ?? new Grid();
         return _widgetViews[entry] = view;
     }
@@ -157,6 +172,9 @@ public partial class MainPage
         _widgetStack.RemoveAt(index);
         _widgetViews.Remove(entry);
         CommitWidgets(Math.Min(_widgetPage, _widgetStack.Count - 1));
+
+        if (NativeWidgetEntry.TryParse(entry, out var native))
+            HostedWidgets.Release(native.AppWidgetId);
     }
 
     private void CommitWidgets(int page)
@@ -165,6 +183,18 @@ public partial class MainPage
         ShowWidgetPage(page);
         RebuildStackChips();
         UpdateWidgetStates();
+    }
+
+    private void ReorderWidget(int from, int to)
+    {
+        if (from < 0 || from >= _widgetStack.Count || to < 0 || to >= _widgetStack.Count || from == to)
+            return;
+
+        var visibleEntry = _widgetStack[_widgetPage];
+        var entry = _widgetStack[from];
+        _widgetStack.RemoveAt(from);
+        _widgetStack.Insert(to, entry);
+        CommitWidgets(_widgetStack.IndexOf(visibleEntry));
     }
 
     // ------------------------------------------------------------------
@@ -180,11 +210,12 @@ public partial class MainPage
     {
         StackChips.Children.Clear();
         StackChips.IsVisible = _widgetStack.Count > 0;
+        StackHint.IsVisible = _widgetStack.Count > 0;
 
         for (var i = 0; i < _widgetStack.Count; i++)
         {
             var entry = _widgetStack[i];
-            var chip = new Border
+            var chip = new Border   
             {
                 BackgroundColor = Color.FromArgb("#1C1C1E"),
                 StrokeThickness = 0,
@@ -193,9 +224,166 @@ public partial class MainPage
                 Padding = new Thickness(14, 10),
                 Content = Mono($"{i + 1} · {WidgetTitle(entry)}  −", 13)
             };
-            chip.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => RemoveWidget(entry)) });
             StackChips.Add(chip);
         }
+    }
+
+    private Android.Views.View? _stackChipHost;
+    private Android.Views.GestureDetector? _stackChipDetector;
+    private int _stackPick = -1, _stackTarget = -1;
+    private bool _stackDragging;
+    private float _stackDownRawX, _stackDownRawY, _stackRawX, _stackRawY;
+
+    private sealed class StackChipLongPress(Action onLongPress) : Android.Views.GestureDetector.SimpleOnGestureListener
+    {
+        public override void OnLongPress(Android.Views.MotionEvent? e) => onLongPress();
+    }
+
+    private float WidgetChipDensity => _stackChipHost?.Resources?.DisplayMetrics?.Density ?? 1f;
+
+    private void HookStackChipReorder()
+    {
+        if (StackChips.Handler?.PlatformView is not Android.Views.View host || host == _stackChipHost)
+            return;
+
+        if (_stackChipHost is not null)
+            _stackChipHost.Touch -= OnStackChipTouch;
+
+        _stackChipHost = host;
+        _stackChipDetector = new Android.Views.GestureDetector(host.Context!, new StackChipLongPress(BeginStackChipDrag));
+        host.Touch += OnStackChipTouch;
+    }
+
+    private int StackChipAt(float rawX, float rawY)
+    {
+        for (var i = 0; i < StackChips.Children.Count; i++)
+        {
+            if (_stackDragging && i == _stackPick)
+                continue;
+
+            if (StackChips.Children[i].Handler?.PlatformView is not Android.Views.View view)
+                continue;
+
+            var loc = new int[2];
+            view.GetLocationOnScreen(loc);
+            if (rawX >= loc[0] && rawX <= loc[0] + view.Width &&
+                rawY >= loc[1] && rawY <= loc[1] + view.Height)
+                return i;
+        }
+
+        return -1;
+    }
+
+    private void OnStackChipTouch(object? sender, Android.Views.View.TouchEventArgs e)
+    {
+        var ev = e.Event;
+        if (ev is null)
+        {
+            e.Handled = false;
+            return;
+        }
+
+        _stackChipDetector?.OnTouchEvent(ev);
+
+        switch (ev.ActionMasked)
+        {
+            case Android.Views.MotionEventActions.Down:
+                _stackPick = StackChipAt(ev.RawX, ev.RawY);
+                _stackTarget = _stackPick;
+                _stackDownRawX = _stackRawX = ev.RawX;
+                _stackDownRawY = _stackRawY = ev.RawY;
+                e.Handled = _stackPick >= 0;
+                break;
+
+            case Android.Views.MotionEventActions.Move:
+                _stackRawX = ev.RawX;
+                _stackRawY = ev.RawY;
+                if (_stackDragging)
+                    UpdateStackChipDrag();
+                e.Handled = _stackPick >= 0;
+                break;
+
+            case Android.Views.MotionEventActions.Up:
+                if (_stackDragging)
+                    EndStackChipDrag(commit: true);
+                else if (_stackPick >= 0 &&
+                         _stackPick < _widgetStack.Count &&
+                         Math.Abs(ev.RawX - _stackDownRawX) < 16 * WidgetChipDensity &&
+                         Math.Abs(ev.RawY - _stackDownRawY) < 16 * WidgetChipDensity)
+                    RemoveWidget(_widgetStack[_stackPick]);
+                _stackPick = -1;
+                e.Handled = true;
+                break;
+
+            case Android.Views.MotionEventActions.Cancel:
+                if (_stackDragging)
+                    EndStackChipDrag(commit: false);
+                _stackPick = -1;
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void BeginStackChipDrag()
+    {
+        if (_stackPick < 0 || _stackPick >= _widgetStack.Count || _widgetStack.Count < 2)
+            return;
+
+        _stackDragging = true;
+        _stackTarget = _stackPick;
+        _stackChipHost?.Parent?.RequestDisallowInterceptTouchEvent(true);
+
+        var chip = (Border)StackChips.Children[_stackPick];
+        if (chip.Handler?.PlatformView is Android.Views.View native)
+            native.TranslationZ = 20 * WidgetChipDensity;
+        chip.Scale = 1.08;
+        chip.Opacity = 0.85;
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.LongPress); } catch { }
+    }
+
+    private void UpdateStackChipDrag()
+    {
+        if (!_stackDragging || _stackPick < 0 || _stackPick >= StackChips.Children.Count)
+            return;
+
+        var chip = (Border)StackChips.Children[_stackPick];
+        chip.TranslationX = (_stackRawX - _stackDownRawX) / WidgetChipDensity;
+        chip.TranslationY = (_stackRawY - _stackDownRawY) / WidgetChipDensity;
+
+        var target = StackChipAt(_stackRawX, _stackRawY);
+        if (target < 0 || target == _stackPick || target == _stackTarget)
+            return;
+
+        if (_stackTarget >= 0 && _stackTarget < StackChips.Children.Count)
+            ((Border)StackChips.Children[_stackTarget]).StrokeThickness = 0;
+
+        _stackTarget = target;
+        var targetChip = (Border)StackChips.Children[target];
+        targetChip.Stroke = new SolidColorBrush(Colors.White);
+        targetChip.StrokeThickness = 1;
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); } catch { }
+    }
+
+    private void EndStackChipDrag(bool commit)
+    {
+        _stackDragging = false;
+        _stackChipHost?.Parent?.RequestDisallowInterceptTouchEvent(false);
+
+        var from = _stackPick;
+        var to = _stackTarget;
+        foreach (var child in StackChips.Children.OfType<Border>())
+        {
+            child.TranslationX = 0;
+            child.TranslationY = 0;
+            child.Scale = 1;
+            child.Opacity = 1;
+            child.StrokeThickness = 0;
+            if (child.Handler?.PlatformView is Android.Views.View native)
+                native.TranslationZ = 0;
+        }
+
+        if (commit)
+            ReorderWidget(from, to);
     }
 
     // Builds the sheet's cards; called after the slide-up finishes.
@@ -449,9 +637,19 @@ public partial class MainPage
             RowSpacing = 8,
             RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }
         };
-        root.Add(Mono("QUICK NOTES", 9, "#6C6C70"), 0, 0);
+        var header = Mono("QUICK NOTES", 9, "#6C6C70");
+        header.Padding = new Thickness(0, 2, 0, 8);   // bigger target for the double-tap
+        OnDoubleTap(header, AppOpener.Notes);
+        OnDoubleTap(root, AppOpener.Notes);
+        root.Add(header, 0, 0);
         root.Add(new ScrollView { Content = list }, 0, 1);
         root.Add(entry, 0, 2);
         return root;
+    }
+
+    private void OnHostedWidgetResult(int requestCode, Android.App.Result resultCode, Android.Content.Intent? data)
+    {
+        if (!HostedWidgets.OnActivityResult(requestCode, resultCode, data))
+            PhotoFrameData.OnActivityResult(requestCode, resultCode, data);
     }
 }

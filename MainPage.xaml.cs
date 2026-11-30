@@ -138,6 +138,7 @@ public partial class MainPage : ContentPage
         LoadWidgetStack();
         InitSettings();
         WidgetStack.HandlerChanged += (_, _) => HookWidgetSwipe();
+        StackChips.HandlerChanged += (_, _) => HookStackChipReorder();
         ApplyWallpaper();
         EdgeZone.HandlerChanged += (_, _) => HookEdgeTouch();
         UpdateDateTime();
@@ -153,6 +154,8 @@ public partial class MainPage : ContentPage
         MainActivity.SwipeEnded += OnWidgetSwipeEnded;
         MainActivity.ActivityResultReceived -= OnPhotoPicked;
         MainActivity.ActivityResultReceived += OnPhotoPicked;
+        MainActivity.ActivityResultReceived -= OnHostedWidgetResult;
+        MainActivity.ActivityResultReceived += OnHostedWidgetResult;
 
         Root.SizeChanged += (_, _) =>
         {

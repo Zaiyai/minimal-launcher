@@ -646,6 +646,13 @@
                     <ScrollView x:Name="WidgetScroll"
                                 Grid.Row="2">
                         <VerticalStackLayout Padding="0,0,0,48">
+                            <Label x:Name="StackHint"
+                                   Text="Hold and drag to reorder · tap to remove"
+                                   IsVisible="False"
+                                   Margin="0,0,0,8"
+                                   FontFamily="JetBrainsMonoRegular"
+                                   FontSize="10"
+                                   TextColor="#6C6C70"/>
                             <FlexLayout x:Name="StackChips"
                                         Wrap="Wrap"/>
 
