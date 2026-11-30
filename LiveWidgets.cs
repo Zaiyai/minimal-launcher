@@ -1436,152 +1436,184 @@ internal static class PhotoFrameData
 // ----------------------------------------------------------------------
 internal static class AppOpener
 {
-        private const string WeatherKey = "open_weather_pkg";
-        private const string FitnessKey = "open_fitness_pkg";
-        private const string HealthConnect = "healthconnect";
+    private const string WeatherKey = "open_weather_pkg";
+    private const string FitnessKey = "open_fitness_pkg";
+    private const string HealthConnect = "healthconnect";
 
-        internal static Page? HostPage => Application.Current?.Windows.FirstOrDefault()?.Page;
+    internal static Page? HostPage => Application.Current?.Windows.FirstOrDefault()?.Page;
 
-        private static Android.Content.Context Ctx =>
-            Platform.CurrentActivity ?? (Android.Content.Context)Android.App.Application.Context;
+    private static Android.Content.Context Ctx =>
+        Platform.CurrentActivity ?? (Android.Content.Context)Android.App.Application.Context;
 
-        public static void Music() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppMusic), "No music app found");
-        public static void Calendar() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppCalendar), "No calendar app found");
-        public static void Notes() => OpenOrToast(new Android.Content.Intent("android.intent.action.CREATE_NOTE"), "No notes app found");
-        public static void ScreenTime() => ScreenTimeData.OpenAccessSettings();
+    public static void Music() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppMusic), "No music app found");
+    public static void Calendar() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppCalendar), "No calendar app found");
+    public static void Notes() => OpenOrToast(new Android.Content.Intent("android.intent.action.CREATE_NOTE"), "No notes app found");
+    private const string ScreenTimeKey = "open_screentime_pkg";
 
-        public static void Timer()
+    // Without usage access: the permission screen. With it: your saved choice, then Digital Wellbeing
+    // (Google, then Samsung), otherwise ask once which app to open.
+    public static async void ScreenTime()
+    {
+        try
         {
-            if (!TryStart(new Android.Content.Intent("android.intent.action.SET_TIMER")) &&
-                !TryStart(new Android.Content.Intent("android.intent.action.SHOW_TIMERS")))
-                Toast("No clock app found");
-        }
-
-        // No default weather app exists: your saved choice, then the Android 12+ weather category
-        // (only some devices register an app for it), otherwise ask once.
-        public static async void Weather()
-        {
-            try
+            if (!ScreenTimeData.CheckAccess())
             {
-                if (LaunchSaved(WeatherKey) || TryStart(MainSelector("android.intent.category.APP_WEATHER")))
-                    return;
-                await ChooseAndLaunchAsync(WeatherKey, "Open which weather app?", offerHealthConnect: false);
+                if (!TryStart(new Android.Content.Intent(Android.Provider.Settings.ActionUsageAccessSettings)))
+                    Toast("Usage access settings aren't available on this device");
+                return;
+                return;
             }
-            catch { }
-        }
 
-        // No default fitness app either: your saved choice, otherwise ask once (Health Connect is offered first).
-        public static async void Fitness()
-        {
-            try
-            {
-                if (LaunchSaved(FitnessKey))
-                    return;
-                await ChooseAndLaunchAsync(FitnessKey, "Open which fitness app?", offerHealthConnect: true);
-            }
-            catch { }
-        }
-
-        private static bool LaunchSaved(string key)
-        {
-            var saved = Preferences.Default.Get(key, string.Empty);
-            if (saved.Length == 0)
-                return false;
-            if (Launch(saved))
-                return true;
-
-            Preferences.Default.Remove(key);   // uninstalled or unavailable: ask again next time
-            return false;
-        }
-
-        private static async Task ChooseAndLaunchAsync(string key, string title, bool offerHealthConnect)
-        {
-            var target = await PickAppAsync(title, offerHealthConnect);
-            if (target is null)
+            if (LaunchSaved(ScreenTimeKey) ||
+                TryStart(new Android.Content.Intent().SetClassName("com.google.android.apps.wellbeing",
+                    "com.google.android.apps.wellbeing.settings.TopLevelSettingsActivity")!) ||
+                LaunchPackage("com.google.android.apps.wellbeing") ||
+                LaunchPackage("com.samsung.android.forest"))
                 return;
 
-            if (Launch(target))
-                Preferences.Default.Set(key, target);
-            else
-                Toast("Couldn't open that app");
+            await ChooseAndLaunchAsync(ScreenTimeKey, "Open which screen time app?", offerHealthConnect: false);
         }
+        catch { }
+    }
 
-        private static async Task<string?> PickAppAsync(string title, bool offerHealthConnect)
+    public static void Timer()
+    {
+        if (!TryStart(new Android.Content.Intent("android.intent.action.SET_TIMER")) &&
+            !TryStart(new Android.Content.Intent("android.intent.action.SHOW_TIMERS")))
+            Toast("No clock app found");
+    }
+
+    // No default weather app exists: your saved choice, then the Android 12+ weather category
+    // (only some devices register an app for it), otherwise ask once.
+    public static async void Weather()
+    {
+        try
         {
-            if (HostPage is not { } page)
-                return null;
-
-            var apps = await Task.Run(InstalledApps);
-            var labels = new List<string>();
-            var map = new Dictionary<string, string>();
-
-            if (offerHealthConnect)
-            {
-                labels.Add("Health Connect");
-                map["Health Connect"] = HealthConnect;
-            }
-            foreach (var (label, package) in apps)
-            {
-                var shown = map.ContainsKey(label) ? $"{label} ({package})" : label;
-                labels.Add(shown);
-                map[shown] = package;
-            }
-
-            var picked = await page.DisplayActionSheetAsync(title, "Cancel", null, labels.ToArray());
-            return picked is not null && map.TryGetValue(picked, out var target) ? target : null;
+            if (LaunchSaved(WeatherKey) || TryStart(MainSelector("android.intent.category.APP_WEATHER")))
+                return;
+            await ChooseAndLaunchAsync(WeatherKey, "Open which weather app?", offerHealthConnect: false);
         }
+        catch { }
+    }
 
-        private static List<(string Label, string Package)> InstalledApps()
+    // No default fitness app either: your saved choice, otherwise ask once (Health Connect is offered first).
+    public static async void Fitness()
+    {
+        try
         {
-            var ctx = Android.App.Application.Context;
-            var pm = ctx.PackageManager!;
-            var intent = new Android.Content.Intent(Android.Content.Intent.ActionMain);
-            intent.AddCategory(Android.Content.Intent.CategoryLauncher);
-
-            return pm.QueryIntentActivities(intent, (Android.Content.PM.PackageInfoFlags)0)
-                .Where(r => r.ActivityInfo?.PackageName is not null && r.ActivityInfo.PackageName != ctx.PackageName)
-                .Select(r => (Label: r.LoadLabel(pm)?.ToString() ?? r.ActivityInfo!.PackageName!, Package: r.ActivityInfo!.PackageName!))
-                .DistinctBy(a => a.Package)
-                .OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
+            if (LaunchSaved(FitnessKey))
+                return;
+            await ChooseAndLaunchAsync(FitnessKey, "Open which fitness app?", offerHealthConnect: true);
         }
+        catch { }
+    }
 
-        private static bool Launch(string target) => target == HealthConnect ? OpenHealthConnect() : LaunchPackage(target);
+    private static bool LaunchSaved(string key)
+    {
+        var saved = Preferences.Default.Get(key, string.Empty);
+        if (saved.Length == 0)
+            return false;
+        if (Launch(saved))
+            return true;
 
-        private static bool LaunchPackage(string package)
+        Preferences.Default.Remove(key);   // uninstalled or unavailable: ask again next time
+        return false;
+    }
+
+    private static async Task ChooseAndLaunchAsync(string key, string title, bool offerHealthConnect)
+    {
+        var target = await PickAppAsync(title, offerHealthConnect);
+        if (target is null)
+            return;
+
+        if (Launch(target))
+            Preferences.Default.Set(key, target);
+        else
+            Toast("Couldn't open that app");
+    }
+
+    private static async Task<string?> PickAppAsync(string title, bool offerHealthConnect)
+    {
+        if (HostPage is not { } page)
+            return null;
+
+        var apps = await Task.Run(InstalledApps);
+        var labels = new List<string>();
+        var map = new Dictionary<string, string>();
+
+        if (offerHealthConnect)
         {
-            try
-            {
-                var intent = Android.App.Application.Context.PackageManager?.GetLaunchIntentForPackage(package);
-                return intent is not null && TryStart(intent);
-            }
-            catch { return false; }
+            labels.Add("Health Connect");
+            map["Health Connect"] = HealthConnect;
         }
-
-        private static bool OpenHealthConnect() =>
-            TryStart(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")) ||    // built in on Android 14+
-            TryStart(new Android.Content.Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"));          // the app on Android 13 and below
-
-        private static Android.Content.Intent MainSelector(string category) =>
-            Android.Content.Intent.MakeMainSelectorActivity(Android.Content.Intent.ActionMain, category)!;
-
-        private static void OpenOrToast(Android.Content.Intent intent, string missing)
+        foreach (var (label, package) in apps)
         {
-            if (!TryStart(intent))
-                Toast(missing);
+            var shown = map.ContainsKey(label) ? $"{label} ({package})" : label;
+            labels.Add(shown);
+            map[shown] = package;
         }
 
-        private static bool TryStart(Android.Content.Intent intent)
+        if (labels.Count == 0)
         {
-            try
-            {
-                intent.AddFlags(Android.Content.ActivityFlags.NewTask);
-                Ctx.StartActivity(intent);
-                return true;
-            }
-            catch { return false; }   // no app handles it, or a permission is missing
+            Toast("No apps to choose from");
+            return null;
         }
 
-        private static void Toast(string text) =>
-            Android.Widget.Toast.MakeText(Ctx, text, Android.Widget.ToastLength.Short)?.Show();
+        var picked = await page.DisplayActionSheetAsync(title, "Cancel", null, labels.ToArray());
+        return picked is not null && map.TryGetValue(picked, out var target) ? target : null;
+    }
+
+    private static List<(string Label, string Package)> InstalledApps()
+    {
+        var ctx = Android.App.Application.Context;
+        var pm = ctx.PackageManager!;
+        var intent = new Android.Content.Intent(Android.Content.Intent.ActionMain);
+        intent.AddCategory(Android.Content.Intent.CategoryLauncher);
+
+        return pm.QueryIntentActivities(intent, (Android.Content.PM.PackageInfoFlags)0)
+            .Where(r => r.ActivityInfo?.PackageName is not null && r.ActivityInfo.PackageName != ctx.PackageName)
+            .Select(r => (Label: r.LoadLabel(pm)?.ToString() ?? r.ActivityInfo!.PackageName!, Package: r.ActivityInfo!.PackageName!))
+            .DistinctBy(a => a.Package)
+            .OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static bool Launch(string target) => target == HealthConnect ? OpenHealthConnect() : LaunchPackage(target);
+
+    private static bool LaunchPackage(string package)
+    {
+        try
+        {
+            var intent = Android.App.Application.Context.PackageManager?.GetLaunchIntentForPackage(package);
+            return intent is not null && TryStart(intent);
+        }
+        catch { return false; }
+    }
+
+    private static bool OpenHealthConnect() =>
+        TryStart(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")) ||    // built in on Android 14+
+        TryStart(new Android.Content.Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"));          // the app on Android 13 and below
+
+    private static Android.Content.Intent MainSelector(string category) =>
+        Android.Content.Intent.MakeMainSelectorActivity(Android.Content.Intent.ActionMain, category)!;
+
+    private static void OpenOrToast(Android.Content.Intent intent, string missing)
+    {
+        if (!TryStart(intent))
+            Toast(missing);
+    }
+
+    private static bool TryStart(Android.Content.Intent intent)
+    {
+        try
+        {
+            intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+            Ctx.StartActivity(intent);
+            return true;
+        }
+        catch { return false; }   // no app handles it, or a permission is missing
+    }
+
+    private static void Toast(string text) =>
+        Android.Widget.Toast.MakeText(Ctx, text, Android.Widget.ToastLength.Short)?.Show();
 }
