@@ -56,6 +56,9 @@ public partial class MainPage
 
     private static TapGestureRecognizer TapTo(Action action) => new() { Command = new Command(action) };
 
+    private static void OnDoubleTap(View view, Action action) =>
+        view.GestureRecognizers.Add(new TapGestureRecognizer { NumberOfTapsRequired = 2, Command = new Command(action) });
+
     // ------------------------------------------------------------------
     // Weather
     // ------------------------------------------------------------------
@@ -109,6 +112,7 @@ public partial class MainPage
             Children = { Mono("WEATHER", 9, "#6C6C70"), temp, cond, hl, row }
         };
         root.GestureRecognizers.Add(TapTo(() => _ = WeatherData.RefreshAsync(force: true, askPermission: true)));   // tap = refresh
+        OnDoubleTap(root, AppOpener.Weather);
         return root;
     }
 
@@ -185,12 +189,14 @@ public partial class MainPage
         MusicData.Changed += () => MainThread.BeginInvokeOnMainThread(Render);
         Render();
 
-        return new VerticalStackLayout
+        var root = new VerticalStackLayout
         {
             Padding = 18,
             Spacing = 4,
             Children = { Mono("MUSIC", 9, "#6C6C70"), title, sub, allow, controls }
         };
+        OnDoubleTap(root, AppOpener.Music);
+        return root;
     }
 
     // ------------------------------------------------------------------
@@ -259,6 +265,7 @@ public partial class MainPage
         StepData.Changed += () => MainThread.BeginInvokeOnMainThread(Render);
         Render();
         root.GestureRecognizers.Add(TapTo(() => _ = StepData.StartAsync(true)));   // tap = (re)ask for permission
+        OnDoubleTap(root, AppOpener.Fitness);
         return root;
     }
 }
@@ -711,6 +718,7 @@ public partial class MainPage
             Children = { Mono("CALENDAR", 9, "#6C6C70"), list }
         };
         root.GestureRecognizers.Add(TapTo(() => _ = CalendarData.RefreshAsync(true)));   // tap = refresh / ask permission
+        OnDoubleTap(root, AppOpener.Calendar);
         return root;
     }
 
@@ -776,6 +784,7 @@ public partial class MainPage
             Children = { Mono("SCREEN TIME", 9, "#6C6C70"), total, sub, rows, allow }
         };
         root.GestureRecognizers.Add(TapTo(() => _ = ScreenTimeData.RefreshAsync()));
+        OnDoubleTap(root, AppOpener.ScreenTime);
         return root;
     }
 
@@ -802,9 +811,9 @@ public partial class MainPage
             Children = { time, info }
         };
 
+        var header = Mono("FOCUS", 9, "#6C6C70");
+        var presets = new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center };
         var actions = new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.Center };
-        var summary = Mono(" ", 10, "#6C6C70");
-        summary.HorizontalOptions = LayoutOptions.Center;
 
         var timer = Application.Current!.Dispatcher.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(500);
@@ -825,16 +834,23 @@ public partial class MainPage
             };
 
             var n = FocusData.SessionsToday;
-            summary.Text = n == 0 ? "No sessions yet today" : $"{n} session{(n == 1 ? "" : "s")} today";
+            header.Text = n == 0 ? "FOCUS" : $"FOCUS · {n} TODAY";
 
+            presets.IsVisible = FocusData.State == FocusData.Mode.Idle;
+            presets.Children.Clear();
             actions.Children.Clear();
             switch (FocusData.State)
             {
                 case FocusData.Mode.Idle:
-                    foreach (var m in new[] { 15, 25, 45 })
-                        actions.Add(ActionChip(m.ToString(), FocusData.TotalSeconds == m * 60, () => FocusData.SetMinutes(m)));
-                    actions.Add(ActionChip("Start", true, FocusData.Start));
-                    break;
+                    {
+                        var minutes = FocusData.TotalSeconds / 60;
+                        var isPreset = minutes is 15 or 25 or 45;
+                        foreach (var m in new[] { 15, 25, 45 })
+                            presets.Add(ActionChip(m.ToString(), FocusData.TotalSeconds == m * 60, () => FocusData.SetMinutes(m)));
+                        presets.Add(ActionChip(isPreset ? "Custom" : $"{minutes}m", !isPreset, AskCustomMinutes));
+                        actions.Add(ActionChip("Start", true, FocusData.Start));
+                        break;
+                    }
                 case FocusData.Mode.Running:
                     actions.Add(ActionChip("Pause", true, FocusData.Pause));
                     actions.Add(ActionChip("Reset", false, FocusData.Reset));
@@ -868,18 +884,26 @@ public partial class MainPage
         if (FocusData.State == FocusData.Mode.Running)
             timer.Start();
 
-        return new VerticalStackLayout
+        var root = new VerticalStackLayout
         {
             Padding = 18,
             Spacing = 6,
-            Children =
-            {
-                Mono("FOCUS", 9, "#6C6C70"),
-                new Grid { HeightRequest = 104, Children = { ring, center } },
-                actions,
-                summary
-            }
+            Children = { header, new Grid { HeightRequest = 104, Children = { ring, center } }, presets, actions }
         };
+        OnDoubleTap(root, AppOpener.Timer);
+        return root;
+    }
+
+    private static async void AskCustomMinutes()
+    {
+        if (AppOpener.HostPage is not { } page)
+            return;
+
+        var text = await page.DisplayPromptAsync("Custom timer", "Minutes (1–240)", "Set", "Cancel",
+            placeholder: "e.g. 50", maxLength: 3, keyboard: Keyboard.Numeric);
+
+        if (int.TryParse(text, out var minutes) && minutes > 0)
+            FocusData.SetMinutes(Math.Min(minutes, 240));
     }
 
     // ------------------------------------------------------------------
@@ -1405,4 +1429,159 @@ internal static class PhotoFrameData
         Preferences.Default.Set(FilesKey, string.Join('\n', Files));
         Preferences.Default.Set(IndexKey, Index);
     }
+}
+
+// ----------------------------------------------------------------------
+// Double-tap a widget -> open the app behind it.
+// ----------------------------------------------------------------------
+internal static class AppOpener
+{
+        private const string WeatherKey = "open_weather_pkg";
+        private const string FitnessKey = "open_fitness_pkg";
+        private const string HealthConnect = "healthconnect";
+
+        internal static Page? HostPage => Application.Current?.Windows.FirstOrDefault()?.Page;
+
+        private static Android.Content.Context Ctx =>
+            Platform.CurrentActivity ?? (Android.Content.Context)Android.App.Application.Context;
+
+        public static void Music() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppMusic), "No music app found");
+        public static void Calendar() => OpenOrToast(MainSelector(Android.Content.Intent.CategoryAppCalendar), "No calendar app found");
+        public static void Notes() => OpenOrToast(new Android.Content.Intent("android.intent.action.CREATE_NOTE"), "No notes app found");
+        public static void ScreenTime() => ScreenTimeData.OpenAccessSettings();
+
+        public static void Timer()
+        {
+            if (!TryStart(new Android.Content.Intent("android.intent.action.SET_TIMER")) &&
+                !TryStart(new Android.Content.Intent("android.intent.action.SHOW_TIMERS")))
+                Toast("No clock app found");
+        }
+
+        // No default weather app exists: your saved choice, then the Android 12+ weather category
+        // (only some devices register an app for it), otherwise ask once.
+        public static async void Weather()
+        {
+            try
+            {
+                if (LaunchSaved(WeatherKey) || TryStart(MainSelector("android.intent.category.APP_WEATHER")))
+                    return;
+                await ChooseAndLaunchAsync(WeatherKey, "Open which weather app?", offerHealthConnect: false);
+            }
+            catch { }
+        }
+
+        // No default fitness app either: your saved choice, otherwise ask once (Health Connect is offered first).
+        public static async void Fitness()
+        {
+            try
+            {
+                if (LaunchSaved(FitnessKey))
+                    return;
+                await ChooseAndLaunchAsync(FitnessKey, "Open which fitness app?", offerHealthConnect: true);
+            }
+            catch { }
+        }
+
+        private static bool LaunchSaved(string key)
+        {
+            var saved = Preferences.Default.Get(key, string.Empty);
+            if (saved.Length == 0)
+                return false;
+            if (Launch(saved))
+                return true;
+
+            Preferences.Default.Remove(key);   // uninstalled or unavailable: ask again next time
+            return false;
+        }
+
+        private static async Task ChooseAndLaunchAsync(string key, string title, bool offerHealthConnect)
+        {
+            var target = await PickAppAsync(title, offerHealthConnect);
+            if (target is null)
+                return;
+
+            if (Launch(target))
+                Preferences.Default.Set(key, target);
+            else
+                Toast("Couldn't open that app");
+        }
+
+        private static async Task<string?> PickAppAsync(string title, bool offerHealthConnect)
+        {
+            if (HostPage is not { } page)
+                return null;
+
+            var apps = await Task.Run(InstalledApps);
+            var labels = new List<string>();
+            var map = new Dictionary<string, string>();
+
+            if (offerHealthConnect)
+            {
+                labels.Add("Health Connect");
+                map["Health Connect"] = HealthConnect;
+            }
+            foreach (var (label, package) in apps)
+            {
+                var shown = map.ContainsKey(label) ? $"{label} ({package})" : label;
+                labels.Add(shown);
+                map[shown] = package;
+            }
+
+            var picked = await page.DisplayActionSheetAsync(title, "Cancel", null, labels.ToArray());
+            return picked is not null && map.TryGetValue(picked, out var target) ? target : null;
+        }
+
+        private static List<(string Label, string Package)> InstalledApps()
+        {
+            var ctx = Android.App.Application.Context;
+            var pm = ctx.PackageManager!;
+            var intent = new Android.Content.Intent(Android.Content.Intent.ActionMain);
+            intent.AddCategory(Android.Content.Intent.CategoryLauncher);
+
+            return pm.QueryIntentActivities(intent, (Android.Content.PM.PackageInfoFlags)0)
+                .Where(r => r.ActivityInfo?.PackageName is not null && r.ActivityInfo.PackageName != ctx.PackageName)
+                .Select(r => (Label: r.LoadLabel(pm)?.ToString() ?? r.ActivityInfo!.PackageName!, Package: r.ActivityInfo!.PackageName!))
+                .DistinctBy(a => a.Package)
+                .OrderBy(a => a.Label, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+
+        private static bool Launch(string target) => target == HealthConnect ? OpenHealthConnect() : LaunchPackage(target);
+
+        private static bool LaunchPackage(string package)
+        {
+            try
+            {
+                var intent = Android.App.Application.Context.PackageManager?.GetLaunchIntentForPackage(package);
+                return intent is not null && TryStart(intent);
+            }
+            catch { return false; }
+        }
+
+        private static bool OpenHealthConnect() =>
+            TryStart(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")) ||    // built in on Android 14+
+            TryStart(new Android.Content.Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"));          // the app on Android 13 and below
+
+        private static Android.Content.Intent MainSelector(string category) =>
+            Android.Content.Intent.MakeMainSelectorActivity(Android.Content.Intent.ActionMain, category)!;
+
+        private static void OpenOrToast(Android.Content.Intent intent, string missing)
+        {
+            if (!TryStart(intent))
+                Toast(missing);
+        }
+
+        private static bool TryStart(Android.Content.Intent intent)
+        {
+            try
+            {
+                intent.AddFlags(Android.Content.ActivityFlags.NewTask);
+                Ctx.StartActivity(intent);
+                return true;
+            }
+            catch { return false; }   // no app handles it, or a permission is missing
+        }
+
+        private static void Toast(string text) =>
+            Android.Widget.Toast.MakeText(Ctx, text, Android.Widget.ToastLength.Short)?.Show();
 }
