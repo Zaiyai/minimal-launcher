@@ -143,6 +143,10 @@ public partial class MainPage
             ToggleRow("Reverse roll direction", () => LauncherSettings.ReverseRoll, v => LauncherSettings.ReverseRoll = v),
             ToggleRow("Haptic ticks", () => LauncherSettings.HapticTicks, v => LauncherSettings.HapticTicks = v));
 
+        Section("APP SHORTCUTS",
+            ActionButton("Change weather app", async (_, _) => await AppOpener.ChangeWeatherAsync()),
+            ActionButton("Change fitness app", async (_, _) => await AppOpener.ChangeFitnessAsync()));
+
         Section("APPEARANCE",
             LabeledRow("Theme", Segmented(new[] { "Ink", "Charcoal", "Graphite" },
                 () => LauncherSettings.Theme, i => LauncherSettings.Theme = i)),

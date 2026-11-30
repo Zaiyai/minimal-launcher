@@ -214,7 +214,7 @@ public partial class MainPage
         for (var i = 0; i < _widgetStack.Count; i++)
         {
             var entry = _widgetStack[i];
-            var chip = new Border
+            var chip = new Border   
             {
                 BackgroundColor = Color.FromArgb("#1C1C1E"),
                 StrokeThickness = 0,

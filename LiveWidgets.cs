@@ -57,8 +57,15 @@ public partial class MainPage
     private static TapGestureRecognizer TapTo(Action action) => new() { Command = new Command(action) };
 
     private static void OnDoubleTap(View view, Action action) =>
-        view.GestureRecognizers.Add(new TapGestureRecognizer { NumberOfTapsRequired = 2, Command = new Command(action) });
-
+    view.GestureRecognizers.Add(new TapGestureRecognizer
+    {
+        NumberOfTapsRequired = 2,
+        Command = new Command(() =>
+        {
+            try { action(); }
+            catch { AppOpener.ShowToast("Couldn't open that app"); }
+        })
+    });
     // ------------------------------------------------------------------
     // Weather
     // ------------------------------------------------------------------
@@ -843,11 +850,11 @@ public partial class MainPage
             {
                 case FocusData.Mode.Idle:
                     {
-                        var minutes = FocusData.TotalSeconds / 60;
-                        var isPreset = minutes is 15 or 25 or 45;
+                        var total = FocusData.TotalSeconds;
+                        var isPreset = total is 900 or 1500 or 2700;
                         foreach (var m in new[] { 15, 25, 45 })
-                            presets.Add(ActionChip(m.ToString(), FocusData.TotalSeconds == m * 60, () => FocusData.SetMinutes(m)));
-                        presets.Add(ActionChip(isPreset ? "Custom" : $"{minutes}m", !isPreset, AskCustomMinutes));
+                            presets.Add(ActionChip(m.ToString(), total == m * 60, () => FocusData.SetMinutes(m)));
+                        presets.Add(ActionChip(isPreset ? "Custom" : ShortTime(total), !isPreset, AskCustomTime));
                         actions.Add(ActionChip("Start", true, FocusData.Start));
                         break;
                     }
@@ -894,16 +901,66 @@ public partial class MainPage
         return root;
     }
 
-    private static async void AskCustomMinutes()
+    private static string ShortTime(int total) =>
+    total % 60 == 0 ? $"{total / 60}m"
+    : total < 60 ? $"{total}s"
+    : $"{total / 60}:{total % 60:00}";
+
+    private static bool TryParseDuration(string? input, out int seconds)
+    {
+        seconds = 0;
+        var t = input?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(t))
+            return false;
+
+        if (t.Contains(':'))
+        {
+            var p = t.Split(':');
+            if (p.Length == 2 && int.TryParse(p[0], out var m) && int.TryParse(p[1], out var s) &&
+                m >= 0 && s >= 0 && s < 60)
+            {
+                seconds = m * 60 + s;
+                return seconds > 0;
+            }
+            return false;
+        }
+
+        if (t.EndsWith('s') && int.TryParse(t[..^1].Trim(), out var sec))
+        {
+            seconds = sec;
+            return sec > 0;
+        }
+
+        if (t.EndsWith('m'))
+            t = t[..^1].Trim();
+
+        if (int.TryParse(t, out var min))
+        {
+            seconds = min * 60;
+            return min > 0;
+        }
+        return false;
+    }
+
+    private static async void AskCustomTime()
     {
         if (AppOpener.HostPage is not { } page)
             return;
 
-        var text = await page.DisplayPromptAsync("Custom timer", "Minutes (1–240)", "Set", "Cancel",
-            placeholder: "e.g. 50", maxLength: 3, keyboard: Keyboard.Numeric);
+        var text = await page.DisplayPromptAsync("Custom timer",
+            "Minutes, m:ss or seconds (25, 1:30, 45s)", "Set", "Cancel",
+            placeholder: "e.g. 1:30", maxLength: 6);
 
-        if (int.TryParse(text, out var minutes) && minutes > 0)
-            FocusData.SetMinutes(Math.Min(minutes, 240));
+        if (text is null)
+            return;
+
+        if (!TryParseDuration(text, out var seconds))
+        {
+            AppOpener.ShowToast("Try 25, 1:30 or 45s");
+            return;
+        }
+
+        FocusData.SetSeconds(Math.Clamp(seconds, 1, 240 * 60));
     }
 
     // ------------------------------------------------------------------
@@ -1230,13 +1287,15 @@ internal static class FocusData
     public static int SessionsToday =>
         Preferences.Default.Get("focus_day", string.Empty) == Today ? Preferences.Default.Get("focus_count", 0) : 0;
 
-    public static void SetMinutes(int minutes)
+    public static void SetSeconds(int seconds)
     {
         if (State != Mode.Idle)
             return;
-        TotalSeconds = minutes * 60;
+        TotalSeconds = seconds;
         Commit();
     }
+
+    public static void SetMinutes(int minutes) => SetSeconds(minutes * 60);
 
     public static void Start()
     {
@@ -1461,7 +1520,6 @@ internal static class AppOpener
                 if (!TryStart(new Android.Content.Intent(Android.Provider.Settings.ActionUsageAccessSettings)))
                     Toast("Usage access settings aren't available on this device");
                 return;
-                return;
             }
 
             if (LaunchSaved(ScreenTimeKey) ||
@@ -1473,7 +1531,7 @@ internal static class AppOpener
 
             await ChooseAndLaunchAsync(ScreenTimeKey, "Open which screen time app?", offerHealthConnect: false);
         }
-        catch { }
+        catch { Toast("Couldn't open a screen time app"); }
     }
 
     public static void Timer()
@@ -1493,7 +1551,7 @@ internal static class AppOpener
                 return;
             await ChooseAndLaunchAsync(WeatherKey, "Open which weather app?", offerHealthConnect: false);
         }
-        catch { }
+        catch { Toast("Couldn't open a weather app"); }
     }
 
     // No default fitness app either: your saved choice, otherwise ask once (Health Connect is offered first).
@@ -1505,8 +1563,14 @@ internal static class AppOpener
                 return;
             await ChooseAndLaunchAsync(FitnessKey, "Open which fitness app?", offerHealthConnect: true);
         }
-        catch { }
+        catch { Toast("Couldn't open a fitness app"); }
     }
+
+    public static Task ChangeWeatherAsync() =>
+        ChooseAndLaunchAsync(WeatherKey, "Choose weather app", offerHealthConnect: false);
+
+    public static Task ChangeFitnessAsync() =>
+        ChooseAndLaunchAsync(FitnessKey, "Choose fitness app", offerHealthConnect: true);
 
     private static bool LaunchSaved(string key)
     {
@@ -1524,18 +1588,21 @@ internal static class AppOpener
     {
         var target = await PickAppAsync(title, offerHealthConnect);
         if (target is null)
-            return;
+            return;   // cancelled: stay silent
 
         if (Launch(target))
             Preferences.Default.Set(key, target);
-        else
-            Toast("Couldn't open that app");
+        else if (target != HealthConnect)
+            Toast("Couldn't open that app");   // Health Connect already showed its own message
     }
 
     private static async Task<string?> PickAppAsync(string title, bool offerHealthConnect)
     {
         if (HostPage is not { } page)
+        {
+            Toast("Couldn't show the app list");
             return null;
+        }
 
         var apps = await Task.Run(InstalledApps);
         var labels = new List<string>();
@@ -1590,9 +1657,15 @@ internal static class AppOpener
         catch { return false; }
     }
 
-    private static bool OpenHealthConnect() =>
-        TryStart(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")) ||    // built in on Android 14+
-        TryStart(new Android.Content.Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"));          // the app on Android 13 and below
+    private static bool OpenHealthConnect()
+    {
+        if (TryStart(new Android.Content.Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")) ||    // Android 14+
+            TryStart(new Android.Content.Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS")))          // Android 13 and below
+            return true;
+
+        Toast("Health Connect isn't installed on this device");
+        return false;
+    }  // the app on Android 13 and below
 
     private static Android.Content.Intent MainSelector(string category) =>
         Android.Content.Intent.MakeMainSelectorActivity(Android.Content.Intent.ActionMain, category)!;
@@ -1615,5 +1688,9 @@ internal static class AppOpener
     }
 
     private static void Toast(string text) =>
-        Android.Widget.Toast.MakeText(Ctx, text, Android.Widget.ToastLength.Short)?.Show();
+        MainThread.BeginInvokeOnMainThread(() =>
+            Android.Widget.Toast.MakeText(Android.App.Application.Context, text, Android.Widget.ToastLength.Long)?.Show());
+
+
+    public static void ShowToast(string text) => Toast(text);
 }
