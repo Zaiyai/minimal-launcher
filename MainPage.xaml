@@ -457,10 +457,26 @@
                     </ScrollView>
 
                     <Grid Grid.Row="3"
-                          ColumnDefinitions="*,*"
+                          ColumnDefinitions="56,*,*"
                           ColumnSpacing="12"
                           Padding="0,10,0,20">
-                        <Button Text="Add wallpaper"
+                        <Border BackgroundColor="#2C2C2E"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 28"
+                                HeightRequest="56"
+                                SemanticProperties.Description="Open Android settings">
+                            <GraphicsView x:Name="AndroidSettingsGearView"
+                                          WidthRequest="24"
+                                          HeightRequest="24"
+                                          HorizontalOptions="Center"
+                                          VerticalOptions="Center"
+                                          InputTransparent="True"/>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnOpenAndroidSettingsClicked"/>
+                            </Border.GestureRecognizers>
+                        </Border>
+                        <Button Grid.Column="1"
+                                Text="Add wallpaper"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
                                 TextColor="White"
@@ -468,7 +484,7 @@
                                 CornerRadius="28"
                                 HeightRequest="56"
                                 Clicked="OnSettingsToWallpaper"/>
-                        <Button Grid.Column="1"
+                        <Button Grid.Column="2"
                                 Text="Widgets"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"

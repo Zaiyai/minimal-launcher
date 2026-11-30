@@ -867,6 +867,15 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private void OnOpenAndroidSettingsClicked(object? sender, TappedEventArgs e)
+    {
+        var activity = Platform.CurrentActivity;
+        if (activity is null)
+            return;
+
+        activity.StartActivity(new Intent(Settings.ActionSettings));
+    }
+
     // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.
     protected override bool OnBackButtonPressed()
     {
