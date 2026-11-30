@@ -102,6 +102,7 @@ public partial class MainPage
 
         _widgetPage = ((page % n) + n) % n;
         WidgetContent.Content = CreateWidgetView(_widgetStack[_widgetPage]);
+        ApplyFontSizeToElement(WidgetContent, FontScale);
 
         WidgetDots.Children.Clear();
         if (n < 2)

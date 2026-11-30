@@ -18,6 +18,10 @@ public partial class MainPage
     private const string WallpaperKey = "wallpaper";
     private double _wallpaperDim = LauncherSettings.WallpaperDim;
     private string _wallpaperId = Preferences.Default.Get(WallpaperKey, "ink");   // "ink", another preset id, or "photo:<file>"
+    private Color _wallpaperBaseColor = Color.FromArgb("#0A0A0B");
+    private int[]? _wallpaperPixels;
+    private int _wallpaperPixelWidth;
+    private int _wallpaperPixelHeight;
     private bool _dimSyncing;
 
     private bool _importing;
@@ -80,6 +84,8 @@ public partial class MainPage
             _ = WallpaperDim.FadeToAsync(EffectiveDim, 250);
         else
             WallpaperDim.Opacity = EffectiveDim;
+
+        ApplyHomeContrast();
     }
 
     private void EndWallpaperPreview()
@@ -96,12 +102,16 @@ public partial class MainPage
         WallpaperLayer.Background = null;
         WallpaperImage.Source = null;
         WallpaperImage.IsVisible = false;
+        _wallpaperPixels = null;
+        _wallpaperPixelWidth = 0;
+        _wallpaperPixelHeight = 0;
 
         if (_wallpaperId.StartsWith("photo:"))
         {
             var path = Path.Combine(WallpaperDir, _wallpaperId[6..]);
             if (File.Exists(path))
             {
+                _wallpaperBaseColor = SampleWallpaperColor(path);
                 WallpaperImage.Source = ImageSource.FromStream(() => File.OpenRead(path));
                 WallpaperImage.IsVisible = true;
             }
@@ -113,6 +123,7 @@ public partial class MainPage
         else if (_wallpaperId != "ink" && Presets.FirstOrDefault(p => p.Id == _wallpaperId) is { } preset)
         {
             WallpaperLayer.Background = preset.Brush;
+            _wallpaperBaseColor = AverageBrushColor(preset.Brush, preset.Base);
         }
 
         WallpaperImage.Aspect = Aspect.AspectFill;
@@ -131,6 +142,180 @@ public partial class MainPage
         }
 
         ApplyWindowBackground();
+    }
+
+    private Color SampleWallpaperColor(string path)
+    {
+        var bounds = new ABitmapOptions { InJustDecodeBounds = true };
+        ABitmapFactory.DecodeFile(path, bounds);
+        if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0)
+            throw new InvalidOperationException("The selected wallpaper could not be sampled.");
+
+        var sampleSize = 1;
+        while (Math.Max(bounds.OutWidth, bounds.OutHeight) / sampleSize > 64)
+            sampleSize *= 2;
+
+        using var bitmap = ABitmapFactory.DecodeFile(path, new ABitmapOptions { InSampleSize = sampleSize })
+            ?? throw new InvalidOperationException("The selected wallpaper could not be sampled.");
+        _wallpaperPixels = new int[bitmap.Width * bitmap.Height];
+        _wallpaperPixelWidth = bitmap.Width;
+        _wallpaperPixelHeight = bitmap.Height;
+        bitmap.GetPixels(_wallpaperPixels, 0, bitmap.Width, 0, 0, bitmap.Width, bitmap.Height);
+
+        long red = 0, green = 0, blue = 0;
+        foreach (var pixel in _wallpaperPixels)
+        {
+            var value = unchecked((uint)pixel);
+            red += (value >> 16) & 0xFF;
+            green += (value >> 8) & 0xFF;
+            blue += value & 0xFF;
+        }
+
+        var count = (float)_wallpaperPixels.Length;
+        return new Color(red / (255f * count), green / (255f * count), blue / (255f * count));
+    }
+
+    private static Color AverageBrushColor(Brush brush, Color fallback)
+    {
+        if (brush is not LinearGradientBrush gradient || gradient.GradientStops.Count == 0)
+            return fallback;
+
+        var stops = gradient.GradientStops;
+        return new Color(
+            stops.Average(stop => stop.Color.Red),
+            stops.Average(stop => stop.Color.Green),
+            stops.Average(stop => stop.Color.Blue));
+    }
+
+    private void ApplyHomeContrast()
+    {
+        ClockLabel.TextColor = ContrastForeground(ClockLabel);
+        DateLabel.TextColor = ContrastForeground(DateLabel);
+        if (GearView.Drawable is GearDrawable gear)
+        {
+            gear.Color = ContrastForeground(SettingsButton);
+            GearView.Invalidate();
+        }
+
+        ApplyIconContrast(FavoritesEditorIcon, WallpaperColorAt(FavoritesEditorIcon),
+            new[] { FavoritesEditorHorizontal, FavoritesEditorVertical });
+        ApplyIconContrast(AllAppsIcon, WallpaperColorAt(AllAppsIcon),
+            AllAppsGlyph.Children.OfType<BoxView>());
+    }
+
+    private void ApplyIconContrast(Border icon, Color background, IEnumerable<BoxView> glyph)
+    {
+        var lightBackground = RelativeLuminance(background) > 0.19;
+        icon.BackgroundColor = Color.FromArgb(lightBackground ? "#252527" : "#E5E5E5");
+        var glyphColor = Color.FromArgb(lightBackground ? "#F2F2F2" : "#252527");
+        foreach (var part in glyph)
+            part.Color = glyphColor;
+    }
+
+    private Color ContrastForeground(VisualElement element)
+    {
+        var background = WallpaperColorAt(element);
+        return RelativeLuminance(background) > 0.19
+            ? Color.FromArgb("#171719")
+            : Color.FromArgb("#F2F2F2");
+    }
+
+    private Color WallpaperColorAt(VisualElement element)
+    {
+        if (Root.Width <= 0 || Root.Height <= 0)
+            return _wallpaperId == "ink" ? BackgroundColor : Darken(_wallpaperBaseColor, EffectiveDim);
+
+        var point = CenterInRoot(element);
+        Color color;
+        if (_wallpaperId == "ink")
+        {
+            color = BackgroundColor;
+        }
+        else if (_wallpaperPixels is not null &&
+                 _wallpaperPixelWidth > 0 &&
+                 _wallpaperPixelHeight > 0)
+        {
+            var scale = Math.Max(
+                Root.Width / _wallpaperPixelWidth,
+                Root.Height / _wallpaperPixelHeight);
+            var x = (int)Math.Clamp(
+                (point.X - (Root.Width - _wallpaperPixelWidth * scale) / 2) / scale,
+                0, _wallpaperPixelWidth - 1);
+            var y = (int)Math.Clamp(
+                (point.Y - (Root.Height - _wallpaperPixelHeight * scale) / 2) / scale,
+                0, _wallpaperPixelHeight - 1);
+            var pixel = unchecked((uint)_wallpaperPixels[y * _wallpaperPixelWidth + x]);
+            color = new Color(
+                ((pixel >> 16) & 0xFF) / 255f,
+                ((pixel >> 8) & 0xFF) / 255f,
+                (pixel & 0xFF) / 255f);
+        }
+        else if (WallpaperLayer.Background is LinearGradientBrush gradient)
+        {
+            color = GradientColorAt(gradient, point.X / Root.Width, point.Y / Root.Height);
+        }
+        else
+        {
+            color = _wallpaperBaseColor;
+        }
+
+        return Darken(color, EffectiveDim);
+    }
+
+    private Point CenterInRoot(VisualElement element)
+    {
+        var x = element.Width / 2;
+        var y = element.Height / 2;
+        for (Element? current = element; current is not null && current != Root; current = current.Parent)
+        {
+            if (current is VisualElement visual)
+            {
+                x += visual.X;
+                y += visual.Y;
+            }
+        }
+
+        return new Point(x, y);
+    }
+
+    private static Color GradientColorAt(LinearGradientBrush gradient, double x, double y)
+    {
+        var start = gradient.StartPoint;
+        var end = gradient.EndPoint;
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        var progress = lengthSquared == 0
+            ? 0
+            : Math.Clamp(((x - start.X) * dx + (y - start.Y) * dy) / lengthSquared, 0, 1);
+        var stops = gradient.GradientStops;
+
+        for (var i = 0; i < stops.Count - 1; i++)
+        {
+            var lower = stops[i];
+            var upper = stops[i + 1];
+            if (progress > upper.Offset && i < stops.Count - 2)
+                continue;
+
+            var range = upper.Offset - lower.Offset;
+            var amount = range <= 0 ? 0 : (float)Math.Clamp((progress - lower.Offset) / range, 0, 1);
+            return new Color(
+                lower.Color.Red + (upper.Color.Red - lower.Color.Red) * amount,
+                lower.Color.Green + (upper.Color.Green - lower.Color.Green) * amount,
+                lower.Color.Blue + (upper.Color.Blue - lower.Color.Blue) * amount);
+        }
+
+        return stops.Count > 0 ? stops[^1].Color : Colors.Black;
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Linearize(float channel) =>
+            channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
+
+        return 0.2126 * Linearize(color.Red)
+             + 0.7152 * Linearize(color.Green)
+             + 0.0722 * Linearize(color.Blue);
     }
 
     // ------------------------------------------------------------------
@@ -204,6 +389,7 @@ public partial class MainPage
         WallpaperList.Add(yours);
 
         PaintWallpaperSelection();
+        ApplyFontSizeToElement(WallpaperList, FontScale);
     }
 
     private static View WpHeader(string title)

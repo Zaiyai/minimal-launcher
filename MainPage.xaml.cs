@@ -163,6 +163,7 @@ public partial class MainPage : ContentPage
             PositionEdgeZone();
             LayoutCarousel();
             ApplyGestureExclusion();
+            ApplyHomeContrast();
         };
     }
 
@@ -766,7 +767,7 @@ public partial class MainPage : ContentPage
 
     private void OnSetDefaultClicked(object? sender, EventArgs e) => RequestDefaultLauncher();
 
-    private void OnDateDoubleTapped(object? sender, TappedEventArgs e) => OpenHomeSettings();
+    private void OnDateDoubleTapped(object? sender, TappedEventArgs e) => OpenDate();
 
     private bool _checkingDefault;
 
@@ -842,6 +843,21 @@ public partial class MainPage : ContentPage
         OpenHomeSettings();
     }
 
+    async private static void OpenDate()
+    {
+        Uri calendarUri = null;
+        calendarUri = new Uri("content://com.android.calendar/time/");
+        if (calendarUri != null && await Launcher.Default.CanOpenAsync(calendarUri))
+        {
+            await Launcher.Default.OpenAsync(calendarUri);
+        }
+        else
+        {
+            // Fallback or error handling if no calendar app is installed
+            await Shell.Current.DisplayAlert("Error", "Could not open the calendar app.", "OK");
+        }
+    }
+
     private static void OpenHomeSettings()
     {
         var activity = Platform.CurrentActivity;
@@ -853,6 +869,15 @@ public partial class MainPage : ContentPage
         {
             try { activity.StartActivity(new Intent(Settings.ActionSettings)); } catch { }
         }
+    }
+
+    private void OnOpenAndroidSettingsClicked(object? sender, TappedEventArgs e)
+    {
+        var activity = Platform.CurrentActivity;
+        if (activity is null)
+            return;
+
+        activity.StartActivity(new Intent(Settings.ActionSettings));
     }
 
     // A launcher has no "exit"; back just closes the drawer/editor and keeps the user on the home screen.

@@ -20,6 +20,7 @@ internal static class LauncherSettings
         ["haptic_ticks"] = true,
         ["theme"] = 0,
         ["accent"] = 0,
+        ["font_size"] = 0,
         ["show_date"] = true,
         ["ReduceMotion"] = false,
         ["wallpaper_dim"] = 0.5,
@@ -95,6 +96,7 @@ internal static class LauncherSettings
     public static bool HapticTicks { get => Get<bool>("haptic_ticks"); set => Set("haptic_ticks", value); }
     public static int Theme { get => Get<int>("theme"); set => Set("theme", value); }
     public static int Accent { get => Get<int>("accent"); set => Set("accent", value); }
+    public static int FontSize { get => Math.Clamp(Get<int>("font_size"), 0, 3); set => Set("font_size", Math.Clamp(value, 0, 3)); }
     public static bool ShowDate { get => Get<bool>("show_date"); set => Set("show_date", value); }
     public static bool ReduceMotion { get => Get<bool>("ReduceMotion"); set => Set("ReduceMotion", value); }
     public static string FontFamily { get => Get<string>("font_family"); set => Set("font_family", value); }

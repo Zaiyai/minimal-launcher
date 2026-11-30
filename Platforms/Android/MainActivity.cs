@@ -12,6 +12,7 @@ namespace MinimalLauncher;
     MainLauncher = true,
     ExcludeFromRecents = true,
     LaunchMode = LaunchMode.SingleTask,
+    ScreenOrientation = ScreenOrientation.Portrait,
     Exported = true,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation |
                            ConfigChanges.UiMode | ConfigChanges.ScreenLayout |
