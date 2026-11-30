@@ -117,7 +117,8 @@ public partial class MainPage
     private void InitSettings()
     {
         GearView.Drawable = new GearDrawable();
-        AndroidSettingsGearView.Drawable = new GearDrawable();
+        GearView.Drawable = new GearDrawable();
+        AndroidSettingsGearView.Drawable = new GearDrawable { Color = Colors.White };
         var column = Section("COLUMN",
             LabeledRow("Visible apps", Segmented(new[] { "3", "5", "7" },
                 () => (LauncherSettings.VisibleApps - 3) / 2,

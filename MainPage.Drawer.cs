@@ -12,7 +12,7 @@ public partial class MainPage
     private List<string> _favoriteKeys = new();        // ordered "package/class" keys; _apps is built from this
     private Catalog? _drawerCatalog, _editorCatalog;
     private bool _firstRunChecked;
-    
+
     private readonly Dictionary<string, View> _favTiles = new();   // tiles currently in "YOUR LIST"
 
     // Built once per app list; filtering only toggles IsVisible.
@@ -411,7 +411,7 @@ public partial class MainPage
             _ = CloseSheet(WidgetHost, WidgetSheet, WidgetScrim);
             return true;
         }
-        
+
         if (WallpaperHost.IsVisible)
         {
             EndWallpaperPreview();
@@ -535,7 +535,7 @@ public partial class MainPage
             _favHost.Touch -= OnFavTouch;
 
         _favHost = host;
-        _favScrollView = FavScroll.Handler?.PlatformView as Android.Widget.HorizontalScrollView;
+        _favScrollView = FindHScroll(FavScroll.Handler?.PlatformView as Android.Views.View);
         _favDetector = new Android.Views.GestureDetector(host.Context!, new FavLongPress(BeginFavDrag));
         host.Touch += OnFavTouch;
     }
@@ -595,6 +595,7 @@ public partial class MainPage
         if (_pickIdx < 0 || _pickIdx >= FavRow.Children.Count || _favHost is null)
             return;
 
+        _favScrollView ??= FindHScroll(FavScroll.Handler?.PlatformView as Android.Views.View);
         _favDragging = true;
         _favTarget = _pickIdx;
         _favScrollStart = _favScrollView?.ScrollX ?? 0;
@@ -628,13 +629,13 @@ public partial class MainPage
         {
             var loc = new int[2];
             sv.GetLocationOnScreen(loc);
-            var edge = 56 * density;
+            var edge = 72 * density;
             var rel = _favRawX - loc[0];
-            var step = (int)(8 * density);
+
             if (rel < edge)
-                sv.ScrollBy(-step, 0);
+                sv.ScrollBy(-(int)((2 + 12 * Math.Clamp((edge - rel) / edge, 0, 1)) * density), 0);
             else if (rel > sv.Width - edge)
-                sv.ScrollBy(step, 0);
+                sv.ScrollBy((int)((2 + 12 * Math.Clamp((rel - (sv.Width - edge)) / edge, 0, 1)) * density), 0);
         }
 
         // Tile follows the finger (screen movement + how far the row has scrolled).
@@ -705,5 +706,17 @@ public partial class MainPage
                 CommitReorder(from, to);
         }
         catch { }
+    }
+    private static Android.Widget.HorizontalScrollView? FindHScroll(Android.Views.View? view)
+    {
+        if (view is Android.Widget.HorizontalScrollView h)
+            return h;
+
+        if (view is Android.Views.ViewGroup group)
+            for (var i = 0; i < group.ChildCount; i++)
+                if (FindHScroll(group.GetChildAt(i)) is { } found)
+                    return found;
+
+        return null;
     }
 }
