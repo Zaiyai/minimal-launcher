@@ -481,7 +481,7 @@
                             </Border.GestureRecognizers>
                         </Border>
                         <Button Grid.Column="1"
-                                Text="Add wallpaper"
+                                Text="Wallpaper"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
                                 TextColor="White"
@@ -666,7 +666,7 @@
                           ColumnDefinitions="*,*"
                           ColumnSpacing="12"
                           Padding="0,10,0,20">
-                        <Button Text="Add wallpaper"
+                        <Button Text="Wallpaper"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
                                 TextColor="White"
