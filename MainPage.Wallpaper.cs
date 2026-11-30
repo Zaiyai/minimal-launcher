@@ -389,6 +389,7 @@ public partial class MainPage
         WallpaperList.Add(yours);
 
         PaintWallpaperSelection();
+        ApplyFontSizeToElement(WallpaperList, FontScale);
     }
 
     private static View WpHeader(string title)

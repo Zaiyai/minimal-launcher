@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
+using System.Runtime.CompilerServices;
 using System.Net.Http;
 
 namespace MinimalLauncher;
@@ -28,6 +29,15 @@ public partial class MainPage
 
     private static Color Accent => AccentColors[Math.Clamp(LauncherSettings.Accent, 0, AccentColors.Length - 1)];
     private static readonly Color Muted = Color.FromArgb("#8A8A8A");
+    private static readonly double[] FontScales = { 1, 1.15, 1.3, 1.5 };
+    private static double FontScale => FontScales[Math.Clamp(LauncherSettings.FontSize, 0, FontScales.Length - 1)];
+    private static readonly ConditionalWeakTable<VisualElement, FontSizeBaseline> FontSizeBaselines = new();
+
+    private sealed class FontSizeBaseline
+    {
+        public FontSizeBaseline(double value) => Value = value;
+        public double Value { get; }
+    }
 
     private readonly List<Action> _settingsSync = new();   // re-read values + accent into the controls
     private readonly Button[] _fontQuickButtons = new Button[2];
@@ -51,7 +61,7 @@ public partial class MainPage
     private void ApplySettings()
     {
         BackgroundColor = ThemeColors[Math.Clamp(LauncherSettings.Theme, 0, ThemeColors.Length - 1)];
-        ApplyHomeContrast();
+        ApplyFontSizeToTree();
         ApplyWindowBackground();
         ApplyStatusBar();
 
@@ -152,6 +162,9 @@ public partial class MainPage
                 () => LauncherSettings.Accent,
                 i => { LauncherSettings.Accent = i; SyncSettingsUi(); },
                 AccentColors)),
+            LabeledRow("Font size", Segmented(new[] { "Small", "Medium", "Large", "XLarge" },
+                () => LauncherSettings.FontSize,
+                i => LauncherSettings.FontSize = i)),
             ToggleRow("Show date", () => LauncherSettings.ShowDate, v => LauncherSettings.ShowDate = v),
             ToggleRow("Show status bar", () => LauncherSettings.ShowStatusBar, v => LauncherSettings.ShowStatusBar = v),
             ToggleRow("Reduce motion", () => LauncherSettings.ReduceMotion, v => LauncherSettings.ReduceMotion = v));
@@ -320,6 +333,7 @@ public partial class MainPage
         FontShopList.Add(FontShopCard("Import font from phone", "Browse .ttf or .otf files on this device.",
             LauncherSettings.FontFamily, "Choose file", null, true, showSample: false,
             asyncAction: button => ImportFontFromDeviceAsync(button)));
+        ApplyFontSizeToElement(FontShopList, FontScale);
     }
 
     private Label FontShopHeading(string text) => new()
@@ -580,7 +594,56 @@ public partial class MainPage
         FontShopStatus.TextColor = success ? Color.FromArgb("#5EE0A0") : Color.FromArgb("#FF8A80");
     }
 
-    private void ApplyFontFamilyToTree() => ApplyFontFamilyToElement(this, LauncherSettings.FontFamily);
+    private void ApplyFontFamilyToTree()
+    {
+        ApplyFontFamilyToElement(this, LauncherSettings.FontFamily);
+        ApplyFontSizeToTree();
+    }
+
+    private void ApplyFontSizeToTree() => ApplyFontSizeToElement(this, FontScale);
+
+    private static void ApplyFontSizeToElement(IVisualTreeElement element, double scale)
+    {
+        switch (element)
+        {
+            case Label label:
+                ApplyFontSize(label, label.FontSize, value => label.FontSize = value, scale);
+                break;
+            case Button button:
+                ApplyFontSize(button, button.FontSize, value => button.FontSize = value, scale);
+                break;
+            case Entry entry:
+                ApplyFontSize(entry, entry.FontSize, value => entry.FontSize = value, scale);
+                break;
+            case Editor editor:
+                ApplyFontSize(editor, editor.FontSize, value => editor.FontSize = value, scale);
+                break;
+            case SearchBar searchBar:
+                ApplyFontSize(searchBar, searchBar.FontSize, value => searchBar.FontSize = value, scale);
+                break;
+            case Picker picker:
+                ApplyFontSize(picker, picker.FontSize, value => picker.FontSize = value, scale);
+                break;
+            case DatePicker datePicker:
+                ApplyFontSize(datePicker, datePicker.FontSize, value => datePicker.FontSize = value, scale);
+                break;
+            case TimePicker timePicker:
+                ApplyFontSize(timePicker, timePicker.FontSize, value => timePicker.FontSize = value, scale);
+                break;
+            case RadioButton radioButton:
+                ApplyFontSize(radioButton, radioButton.FontSize, value => radioButton.FontSize = value, scale);
+                break;
+        }
+
+        foreach (var child in element.GetVisualChildren())
+            ApplyFontSizeToElement(child, scale);
+    }
+
+    private static void ApplyFontSize(VisualElement element, double current, Action<double> set, double scale)
+    {
+        var baseline = FontSizeBaselines.GetValue(element, _ => new FontSizeBaseline(current));
+        set(baseline.Value * scale);
+    }
 
     private static void ApplyFontFamilyToElement(IVisualTreeElement element, string fontFamily)
     {
