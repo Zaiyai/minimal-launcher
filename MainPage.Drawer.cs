@@ -231,6 +231,7 @@ public partial class MainPage
 
             catalog.Add(section, items);   // applies the current filter before it is shown
             host.Add(section);
+            ApplyFontSizeToElement(section, FontScale);
             await Task.Yield();            // let the UI draw a frame between sections
         }
     }
@@ -241,6 +242,7 @@ public partial class MainPage
     private void OpenDrawer()
     {
         EnsureDrawerCatalog().Filter(_ => true);
+        ApplyFontSizeToTree();
         SearchEntry.Text = string.Empty;
         _ = DrawerScroll.ScrollToAsync(0, 0, false);
         _ = OpenSheet(DrawerPanel, DrawerSheet, DrawerScrim);
@@ -270,6 +272,7 @@ public partial class MainPage
         HookFavReorder();
         EnsureEditorCatalog();
         RebuildFavRow();
+        ApplyFontSizeToTree();
         _ = OpenSheet(EditorHost, EditorSheet, EditorScrim);
     }
 
@@ -380,6 +383,7 @@ public partial class MainPage
         var cell = new Grid { WidthRequest = 68, HeightRequest = 72, StyleId = key };
         cell.Add(tile);
         cell.Add(minus);
+        ApplyFontSizeToElement(cell, FontScale);
 
         return cell;
     }

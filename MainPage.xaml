@@ -51,7 +51,8 @@
                        FontSize="72"
                        TextColor="White"
                        HorizontalOptions="Center"
-                       HorizontalTextAlignment="Center"/>
+                       HorizontalTextAlignment="Center">
+                </Label>
 
                 <Label x:Name="DateLabel"
                        Text="SUNDAY, OCTOBER 18"
@@ -154,7 +155,8 @@
               BackgroundColor="Transparent"
               SemanticProperties.Description="Edit favorite apps">
 
-            <Border WidthRequest="22"
+            <Border x:Name="FavoritesEditorIcon"
+                    WidthRequest="22"
                     HeightRequest="22"
                     Padding="0"
                     StrokeThickness="0"
@@ -165,13 +167,15 @@
                     InputTransparent="True">
                 <Grid HorizontalOptions="Center"
                       VerticalOptions="Center">
-                    <BoxView WidthRequest="10"
+                    <BoxView x:Name="FavoritesEditorHorizontal"
+                             WidthRequest="10"
                              HeightRequest="2"
                              CornerRadius="1"
                              Color="#1A1A1A"
                              HorizontalOptions="Center"
                              VerticalOptions="Center"/>
-                    <BoxView WidthRequest="2"
+                    <BoxView x:Name="FavoritesEditorVertical"
+                             WidthRequest="2"
                              HeightRequest="10"
                              CornerRadius="1"
                              Color="#1A1A1A"
@@ -195,7 +199,8 @@
               BackgroundColor="Transparent"
               SemanticProperties.Description="All apps">
 
-            <Border WidthRequest="22"
+            <Border x:Name="AllAppsIcon"
+                    WidthRequest="22"
                     HeightRequest="22"
                     Padding="0"
                     StrokeThickness="0"
@@ -204,7 +209,8 @@
                     HorizontalOptions="Center"
                     VerticalOptions="Center"
                     InputTransparent="True">
-                <Grid RowDefinitions="5,5"
+                <Grid x:Name="AllAppsGlyph"
+                      RowDefinitions="5,5"
                       ColumnDefinitions="5,5"
                       RowSpacing="2"
                       ColumnSpacing="2"
@@ -456,10 +462,26 @@
                     </ScrollView>
 
                     <Grid Grid.Row="3"
-                          ColumnDefinitions="*,*"
+                          ColumnDefinitions="56,*,*"
                           ColumnSpacing="12"
                           Padding="0,10,0,20">
-                        <Button Text="Add wallpaper"
+                        <Border BackgroundColor="#2C2C2E"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 28"
+                                HeightRequest="56"
+                                SemanticProperties.Description="Open Android settings">
+                            <GraphicsView x:Name="AndroidSettingsGearView"
+                                          WidthRequest="24"
+                                          HeightRequest="24"
+                                          HorizontalOptions="Center"
+                                          VerticalOptions="Center"
+                                          InputTransparent="True"/>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnOpenAndroidSettingsClicked"/>
+                            </Border.GestureRecognizers>
+                        </Border>
+                        <Button Grid.Column="1"
+                                Text="Wallpaper"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
                                 TextColor="White"
@@ -467,7 +489,7 @@
                                 CornerRadius="28"
                                 HeightRequest="56"
                                 Clicked="OnSettingsToWallpaper"/>
-                        <Button Grid.Column="1"
+                        <Button Grid.Column="2"
                                 Text="Widgets"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
@@ -644,7 +666,7 @@
                           ColumnDefinitions="*,*"
                           ColumnSpacing="12"
                           Padding="0,10,0,20">
-                        <Button Text="Add wallpaper"
+                        <Button Text="Wallpaper"
                                 FontFamily="JetBrainsMonoRegular"
                                 FontSize="14"
                                 TextColor="White"
