@@ -1176,56 +1176,104 @@ public partial class MainPage
         return Root.Height * CenterFraction;
     }
 
-    // ---- Intro hint ----
-    private (View Target, string Title, string Body)[] IntroSteps => new[]
-    {
-    ((View)AllAppsButton, "ALL APPS", "Everything installed, A to Z, with search."),
-    (AddButton, "ADD APPS", "Pick which apps live in your list."),
-    (SettingsButton, "SETTINGS", "Tune the column, reach and launching.")
+ // ---- Intro hint ----
+private (Func<Rect> Area, string Title, string Body)[] IntroSteps => new (Func<Rect>, string, string)[]
+{
+    (CarouselIntroArea, "SIDE CAROUSEL", "Drag in from the side handle, then move up or down to browse apps. Hold on an app to launch it."),
+    (() => BoundsOnScreen(ClockLabel), "CLOCK", "Double-tap the clock to open the clock app."),
+    (WidgetIntroArea, "4×4 WIDGET", "The 4×4 area starts empty. Add a widget in Settings → Widgets, then double-tap it to open it."),
+    (() => BoundsOnScreen(AllAppsButton), "ALL APPS", "Everything installed, A to Z, with search."),
+    (() => BoundsOnScreen(AddButton), "ADD APPS", "Tap an app under MORE APPS to add it to your launcher list."),
+    (() => BoundsOnScreen(SettingsButton), "SETTINGS", "Tune the launcher, add a wallpaper, or open Widgets with the buttons below.")
 };
 
-    private void ShowIntro()
+// Bounds of a view in screen dp, as Android reports them.
+private static Rect BoundsOnScreen(VisualElement view)
+{
+    if (view.Handler?.PlatformView is Android.Views.View v && v.Width > 0)
     {
-        CloseSettings();
-        _introStep = 0;
-        ShowIntroStep();
+        var p = new int[2];
+        v.GetLocationOnScreen(p);
+        var d = v.Context?.Resources?.DisplayMetrics?.Density ?? 1f;
+        return new Rect(p[0] / d, p[1] / d, v.Width / d, v.Height / d);
+    }
+    return new Rect(0, 0, view.Width, view.Height);
+}
 
-        IntroHost.Opacity = LauncherSettings.ReduceMotion ? 1 : 0;
-        IntroHost.IsVisible = true;
-        if (!LauncherSettings.ReduceMotion)
-            _ = IntroHost.FadeToAsync(1, 180);
+// Bottom-right (bottom-left when left-handed), just above the All Apps / Add buttons.
+private Rect CarouselIntroArea()
+{
+    const double height = 200;
+    var width = LauncherSettings.NavMode == 2 ? 120 : 64;
+    var root = BoundsOnScreen(Root);
+    var x = LauncherSettings.LeftHandedMode ? root.Left : root.Right - width;
+    var buttons = BoundsOnScreen(AllAppsButton);
+    return new Rect(x, buttons.Top - 16 - height, width, height);
+}
+
+// The widget stack if it's showing, otherwise the 250x250 slot under the clock and date.
+private Rect WidgetIntroArea()
+{
+    if (WidgetStack.IsVisible && WidgetStack.Width > 0)
+        return BoundsOnScreen(WidgetStack);
+
+    var root = BoundsOnScreen(Root);
+    var clock = BoundsOnScreen(ClockLabel);
+    var top = DateLabel.IsVisible ? BoundsOnScreen(DateLabel).Bottom : clock.Bottom;
+    return new Rect(root.X + 24, top + 28, 250, 250);
+}
+
+private void ShowIntro()
+{
+    CloseSettings();
+    _introStep = 0;
+
+    IntroHost.Opacity = LauncherSettings.ReduceMotion ? 1 : 0;
+    IntroHost.IsVisible = true;
+    if (!LauncherSettings.ReduceMotion)
+        _ = IntroHost.FadeToAsync(1, 180);
+
+    // Wait one layout pass so IntroHost has a real size and position before placing the ring.
+    Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(50), ShowIntroStep);
+}
+
+private void ShowIntroStep()
+{
+    var steps = IntroSteps;
+    if (_introStep >= steps.Length)
+    {
+        EndIntro();
+        return;
     }
 
-    private void ShowIntroStep()
-    {
-        var steps = IntroSteps;
-        if (_introStep >= steps.Length)
-        {
-            EndIntro();
-            return;
-        }
+    var (areaFn, title, body) = steps[_introStep];
+    var host = BoundsOnScreen(IntroHost);          // the ring and bubble are positioned inside this
+    var screen = areaFn();
+    var area = new Rect(screen.X - host.X, screen.Y - host.Y, screen.Width, screen.Height);
+    const double pad = 6;
 
-        var (target, title, body) = steps[_introStep];
-        var m = target.Margin;
-        var top = target.VerticalOptions.Alignment == LayoutAlignment.Start;
+    IntroRing.Scale = 1;
+    IntroRing.HorizontalOptions = LayoutOptions.Start;
+    IntroRing.VerticalOptions = LayoutOptions.Start;
+    IntroRing.WidthRequest = area.Width + pad * 2;
+    IntroRing.HeightRequest = area.Height + pad * 2;
+    IntroRing.Margin = new Thickness(area.X - pad, area.Y - pad, 0, 0);
 
-        IntroRing.HorizontalOptions = target.HorizontalOptions;
-        IntroRing.VerticalOptions = target.VerticalOptions;
-        IntroRing.Margin = m;
+    var above = area.Center.Y > host.Height / 2;
+    var alignRight = area.Center.X > host.Width / 2;
 
-        IntroBubble.HorizontalOptions = target.HorizontalOptions;
-        IntroBubble.VerticalOptions = top ? LayoutOptions.Start : LayoutOptions.End;
-        IntroBubble.Margin = new Thickness(
-            m.Left > 0 ? 24 : 0,
-            top ? m.Top + 62 : 0,
-            m.Right > 0 ? 24 : 0,
-            top ? 0 : m.Bottom + 62);
+    IntroBubble.HorizontalOptions = alignRight ? LayoutOptions.End : LayoutOptions.Start;
+    IntroBubble.VerticalOptions = above ? LayoutOptions.End : LayoutOptions.Start;
+    IntroBubble.Margin = new Thickness(
+        alignRight ? 0 : Math.Max(16, area.X),
+        above ? 0 : area.Bottom + pad + 12,
+        alignRight ? Math.Max(16, host.Width - area.Right) : 0,
+        above ? host.Height - area.Top + pad + 12 : 0);
 
-        IntroTitle.Text = title;
-        IntroBody.Text = body;
-        IntroHint.Text = _introStep == steps.Length - 1 ? "TAP TO FINISH" : "TAP TO CONTINUE";
-    }
-
+    IntroTitle.Text = title;
+    IntroBody.Text = body;
+    IntroHint.Text = _introStep == steps.Length - 1 ? "TAP TO FINISH" : "TAP TO CONTINUE";
+}
     private void OnIntroTapped(object? sender, TappedEventArgs e)
     {
         _introStep++;
